@@ -124,3 +124,6 @@ textarea { min-height: 84px; font-size: .8rem; font-family: ui-monospace, Consol
 .seg button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 #modehint { min-height: 2.6em; margin: 0 0 12px; }
+
+/* copyright line at the bottom of the home page */
+.legal { margin-top: auto; padding-top: 8px; text-align: center; font-size: .8rem; }

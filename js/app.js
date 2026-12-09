@@ -76,7 +76,8 @@
       '<button class="btn stack" id="entercode">Enter a code<span class="sub">Play a friend\'s match</span></button></div>' +
       '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' +
       '<p class="note" id="note">' + esc(note || '') + '</p>' +
-      '<p class="small muted">Beta ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
+      '<p class="small muted">Beta ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>' +
+      '<footer class="legal small muted">© 2026 C. César Ibañez. All rights reserved.</footer>';
     fitFrames();
     $('#name').addEventListener('change', function (e) { me.name = e.target.value.trim(); store.set('name', me.name); });
     $('#list').addEventListener('change', function (e) { me.listId = e.target.value; store.set('list', me.listId); home(); });
