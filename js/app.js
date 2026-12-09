@@ -74,13 +74,12 @@
       '<button class="btn primary" id="quick">Quick match</button>' +
       '<div class="row"><button class="btn stack" id="practice">Practice<span class="sub">Untimed, by bone</span></button>' +
       '<button class="btn stack" id="entercode">Enter a code<span class="sub">Play a friend\'s match</span></button></div>' +
-      '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' +
+      (C.lists.length > 1 ? '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' : '') +
       '<p class="note" id="note">' + esc(note || '') + '</p>' +
-      '<p class="small muted">Beta ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>' +
-      '<footer class="legal small muted">© 2026 C. César Ibañez. All rights reserved.</footer>';
+      '<p class="small muted">Beta ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
     fitFrames();
     $('#name').addEventListener('change', function (e) { me.name = e.target.value.trim(); store.set('name', me.name); });
-    $('#list').addEventListener('change', function (e) { me.listId = e.target.value; store.set('list', me.listId); home(); });
+    if ($('#list')) $('#list').addEventListener('change', function (e) { me.listId = e.target.value; store.set('list', me.listId); home(); });
     on('#quick', function () {
       var seed = AQ.newSeed();
       startMatch({ seed: seed, listId: me.listId, scope: 'all', rival: { name: 'Computer rival', results: AQ.botResults(seed, AQ.QUESTIONS_PER_MATCH) } });

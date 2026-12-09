@@ -125,5 +125,7 @@ textarea { min-height: 84px; font-size: .8rem; font-family: ui-monospace, Consol
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 #modehint { min-height: 2.6em; margin: 0 0 12px; }
 
-/* copyright line at the bottom of the home page */
-.legal { margin-top: auto; padding-top: 8px; text-align: center; font-size: .8rem; }
+/* copyright line at the bottom of every screen */
+body { display: flex; flex-direction: column; }
+.app { flex: 1 1 auto; height: auto; min-height: 0; width: 100%; }
+.legal { flex: none; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); text-align: center; font-size: .72rem; color: var(--muted); }
