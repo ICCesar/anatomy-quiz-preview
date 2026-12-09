@@ -89,8 +89,8 @@
   };
 
   /* ---------- one question ---------- */
-  // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Whole bones and hand bones are always regions.
-  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' ? (s.mark || 'region') : 'region'; }
+  // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Whole bones and hand bones in a group picture always get the bullseye, parts of a bone get a region.
+  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' ? (s.mark || 'region') : 'pin'; }
   function makeQuestion(id, pool, listId, rand) {
     var items = pool[id], mark = markFor(id), usable;
     var bare = items.filter(function (it) { return !it.pin; });                       // whole-bone picture, nothing marked
