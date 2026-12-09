@@ -190,45 +190,70 @@
   function practiceMenu() {
     clearTimers();
     var l = AQ.list(me.listId);
-    root.innerHTML = '<h2>Practice</h2><p class="muted">Untimed. Missed structures come back a few questions later. List: ' + esc(l.school + ' ' + l.course) + '.</p><div class="chips">' +
+    var mode = store.get('practice', 'set');
+    root.innerHTML = '<h2>Practice</h2><p class="muted">Untimed. List: ' + esc(l.school + ' ' + l.course) + '.</p>' +
+      '<div class="seg" role="group" aria-label="Practice mode"><button data-m="set" aria-pressed="' + (mode === 'set') + '">Finish the set</button><button data-m="endless" aria-pressed="' + (mode !== 'set') + '">Endless</button></div>' +
+      '<p class="muted small" id="modehint"></p><div class="chips">' +
       AQ.scopes(me.listId).map(function (s, i) {
         return '<button class="chip' + (i === 0 ? ' wide' : '') + '" data-s="' + esc(s.id) + '">' + esc(s.name) + '<span>' + s.count + ' structures</span></button>';
       }).join('') + '</div><button class="btn quiet" id="back">Back</button>';
     on('#back', function () { home(); });
     Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
-      b.addEventListener('click', function () { practice(b.dataset.s); });
+      b.addEventListener('click', function () { practice(b.dataset.s, mode); });
     });
+    function hint() {
+      $('#modehint').textContent = mode === 'set'
+        ? 'You are done when you have named every structure correctly. Miss one and it comes back until you get it right twice.'
+        : 'Keeps going until you press Finish. Missed structures come back a few questions later.';
+    }
+    Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (b) {
+      b.addEventListener('click', function () {
+        mode = b.dataset.m; store.set('practice', mode);
+        Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        hint();
+      });
+    });
+    hint();
   }
 
-  function practice(scope) {
+  // mode 'set': every structure must be answered correctly once, or twice if it was missed. mode 'endless': no end.
+  function practice(scope, mode) {
     var rand = AQ.rng(AQ.newSeed()), pool = AQ.buildPool(me.listId, scope);
     var queue = AQ.shuffle(Object.keys(pool), rand), seen = 0, right = 0, missed = {};
+    var isSet = mode === 'set', total = queue.length, need = {}, done = 0;
+    queue.forEach(function (id) { need[id] = 1; });
     function next() {
-      if (!queue.length) queue = AQ.shuffle(Object.keys(pool), rand);
+      if (!queue.length) { if (isSet) return summary(true); queue = AQ.shuffle(Object.keys(pool), rand); }
       var id = queue.shift(), q = AQ.makeQuestion(id, pool, me.listId, rand);
       root.innerHTML = '<section class="play"><div class="scorebar"><div class="who"><span class="name">Practice</span><span class="pts">' + right + ' / ' + seen + '</span></div>' +
-        '<div class="round"></div><div class="who rival"><button class="btn quiet" id="finish">Finish</button></div></div>' +
+        '<div class="round">' + (isSet ? done + ' of ' + total + ' done' : '') + '</div><div class="who rival"><button class="btn quiet" id="finish">Finish</button></div></div>' +
         '<p class="prompt">' + esc(q.prompt) + '</p><div class="board' + (isTall(q) ? ' tall' : '') + '"><div class="stage">' + frameHtml(q) + '</div><div class="options">' +
         q.options.map(function (o, k) { return '<button class="opt" data-k="' + k + '">' + esc(o.label) + '</button>'; }).join('') + '</div></div>' +
         '<div class="under"><span class="gain" id="fb"></span><span></span></div></section>';
       fitFrames();
-      on('#finish', summary);
+      on('#finish', function () { summary(false); });
       Array.prototype.forEach.call(root.querySelectorAll('.opt'), function (b) {
         b.addEventListener('click', function () {
           var ok = q.options[+b.dataset.k].id === id; seen++; if (ok) right++;
           Array.prototype.forEach.call(root.querySelectorAll('.opt'), function (x) {
             x.disabled = true; if (q.options[+x.dataset.k].id === id) x.classList.add('right');
           });
-          if (!ok) { b.classList.add('wrong'); missed[id] = (missed[id] || 0) + 1; queue.splice(Math.min(3, queue.length), 0, id); }
+          if (!ok) { b.classList.add('wrong'); missed[id] = (missed[id] || 0) + 1; if (isSet) need[id] = 2; queue.splice(Math.min(3, queue.length), 0, id); }
+          else if (isSet) {
+            need[id]--;
+            if (need[id] > 0) queue.splice(Math.min(5, queue.length), 0, id);       // missed earlier: one more correct answer needed
+            else { done++; $('.round').textContent = done + ' of ' + total + ' done'; }
+          }
           var fb = $('#fb'); fb.textContent = ok ? 'Correct' : AQ.label(id, me.listId); fb.className = 'gain ' + (ok ? 'good' : 'bad');
-          var nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = 'Next'; nx.addEventListener('click', next);
+          var nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = isSet && !queue.length ? 'See summary' : 'Next'; nx.addEventListener('click', next);
           $('.under').replaceChild(nx, $('.under').lastChild); nx.focus();
         });
       });
     }
-    function summary() {
+    function summary(complete) {
       var ids = Object.keys(missed).sort(function (a, b) { return missed[b] - missed[a]; });
-      root.innerHTML = '<h2>Practice summary</h2><div class="final"><div class="side"><p class="small muted">Correct</p><p class="pts">' + right + '</p></div>' +
+      root.innerHTML = '<h2>' + (complete ? 'Set complete' : 'Practice summary') + '</h2>' +
+        (isSet ? '<p class="muted">' + (complete ? 'You named all ' + total + ' structures correctly.' : done + ' of ' + total + ' structures done.') + '</p>' : '') + '<div class="final"><div class="side"><p class="small muted">Correct</p><p class="pts">' + right + '</p></div>' +
         '<div class="side"><p class="small muted">Answered</p><p class="pts">' + seen + '</p></div></div>' +
         (ids.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + ids.map(function (id) {
           return '<li><span class="dot"></span><span>' + esc(AQ.label(id, me.listId)) + ' <span class="muted small">' + esc(AQ.structure(id).group) + '</span></span><span class="pts">missed ' + missed[id] + '</span></li>';

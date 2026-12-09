@@ -118,3 +118,9 @@ textarea { min-height: 84px; font-size: .8rem; font-family: ui-monospace, Consol
 
 @media (min-height: 760px) { .stage { min-height: 300px; } }
 @media (prefers-reduced-motion: reduce) { .pin::after { animation: none; opacity: .5; } .hl .fill { animation: none; } }
+
+/* two-way switch (practice mode) */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1.5px solid var(--line); margin: 12px 0 6px; }
+.seg button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+#modehint { min-height: 2.6em; margin: 0 0 12px; }
