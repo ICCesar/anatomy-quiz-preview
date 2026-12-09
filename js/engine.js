@@ -108,6 +108,12 @@
     var s = byId[id], group = s.group, ok = allowedIds(listId);
     var others = C.structures.filter(function (o) { return o.group === group && o.id !== id && ok[o.id]; })
       .map(function (o) { return o.id; });
+    // wrong answers come from the closest neighbours on the same bone (3 of the nearest 5), so they are tempting
+    var order = (C.near || {})[id];
+    if (order) {
+      others.sort(function (a, b) { var x = order.indexOf(a), y = order.indexOf(b); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); });
+      others = others.slice(0, 5);
+    }
     var wrong = shuffle(others, rand).slice(0, 3);
     var options = shuffle(wrong.concat([id]), rand).map(function (oid) {
       return { id: oid, label: AQ.label(oid, listId) };
