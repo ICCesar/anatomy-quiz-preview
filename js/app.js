@@ -57,7 +57,10 @@
   var reviewHere = location.protocol === 'file:' || window.top !== window.self;
   function home(note) {
     clearTimers();
-    var heroQ = AQ.makeMatch(20261208, C.lists[0].id, 'humerus', 1)[0];
+    // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
+    var heroImg = C.images.left_humerus_anterior ? 'left_humerus_anterior' : Object.keys(C.images)[0];
+    var heroPin = C.images[heroImg].pins.filter(function (p) { return !p.nopin && p.facing >= 0.5; })[0] || null;
+    var heroQ = { img: heroImg, pin: heroPin, mark: 'pin' };
     var lists = C.lists.map(function (l) {
       return '<option value="' + esc(l.id) + '"' + (l.id === me.listId ? ' selected' : '') + '>' + esc(l.school + ' · ' + l.course + ' · ' + l.name) + '</option>';
     }).join('');
