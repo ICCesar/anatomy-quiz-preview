@@ -89,8 +89,9 @@
   };
 
   /* ---------- one question ---------- */
-  // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Whole bones and hand bones in a group picture always get the bullseye, parts of a bone get a region.
-  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' ? (s.mark || 'region') : 'pin'; }
+  // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Parts of a bone and hand bones follow their own setting
+  // (wrist bones are highlighted, metacarpals and finger bones get the bullseye at mid-bone). Whole bones in a group picture always get the bullseye.
+  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' || s.kind === 'hand' ? (s.mark || 'region') : 'pin'; }
   function makeQuestion(id, pool, listId, rand) {
     var items = pool[id], mark = markFor(id), usable;
     var bare = items.filter(function (it) { return !it.pin; });                       // whole-bone picture, nothing marked
