@@ -56,7 +56,7 @@
   // the pin review page is a private tool: link to it from your own computer or private copy, not from the public site
   var reviewHere = location.protocol === 'file:' || window.top !== window.self;
   // "Support development" link on the home screen. Leave empty to hide it.
-  var SUPPORT_URL = '';
+  var SUPPORT_URL = 'https://ko-fi.com/iccesar';
   function home(note) {
     clearTimers();
     // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
