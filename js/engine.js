@@ -72,6 +72,7 @@
     }
     Object.keys(C.images).sort().forEach(function (name) {
       var im = C.images[name];
+      if (im.tap) return;                                   // Tap to find pictures are not used for four-choice questions
       if (BONES.indexOf(im.group) >= 0) add(im.group, { img: name, pin: null });   // whole-bone question
       im.pins.forEach(function (p) { add(p.id, { img: name, pin: p }); });
     });
@@ -162,7 +163,9 @@
     return decodeURIComponent(escape(atob(code)));
   }
   AQ.encodeChallenge = function (ch) {
-    return 'AQ1.' + b64encode(JSON.stringify({ v: C.version, s: ch.seed, l: ch.listId, c: ch.scope, n: ch.name, r: ch.results }));
+    var o = { v: C.version, s: ch.seed, l: ch.listId, c: ch.scope, n: ch.name, r: ch.results };
+    if (ch.tap != null) o.t = ch.tap;                      // a Tap to find run: the level it started from
+    return 'AQ1.' + b64encode(JSON.stringify(o));
   };
   AQ.decodeChallenge = function (text) {
     try {
@@ -172,7 +175,83 @@
       if (!o.s || !Array.isArray(o.r)) return null;
       return { version: o.v, seed: o.s, listId: o.l, scope: o.c || 'all', name: String(o.n || 'A friend').slice(0, 24),
                results: o.r.map(function (r) { return [r[0] ? 1 : 0, Math.max(0, +r[1] || 0)]; }),
-               sameVersion: o.v === C.version };
+               sameVersion: o.v === C.version, tap: typeof o.t === 'number' ? o.t : null };
     } catch (e) { return null; }
+  };
+
+  /* ---------- tap to find: the student taps the named structure on the picture ---------- */
+  // A level is a run of pictures. Each picture asks for every structure outlined on it, one by one.
+  // Some targets are groups (all carpals count as "Carpals"), so one target can own several outlines.
+  var CARPALS = ['scaphoid', 'lunate', 'triquetrum', 'pisiform', 'trapezium', 'trapezoid', 'capitate', 'hamate'];
+  var HAND_GROUPS = { carpals: CARPALS, metacarpals: ['metacarpal'], phalanges: ['proximal_phalanx', 'middle_phalanx', 'distal_phalanx'] };
+  var GROUP_NAMES = { carpals: 'Carpals', metacarpals: 'Metacarpals', phalanges: 'Phalanges' };
+  AQ.TAP_LEVELS = [
+    { id: 'limb', name: 'Upper limb bones', note: 'Scapula, clavicle, humerus, ulna, radius, carpals, metacarpals, phalanges',
+      shots: [['upper_limb_anatomical', 'anterior']], groupHand: true },
+    { id: 'clavicle', name: 'Clavicle', shots: [['clavicle', 'superior'], ['clavicle', 'inferior']] },
+    { id: 'scapula', name: 'Scapula', shots: [['scapula', 'anterior'], ['scapula', 'posterior']] },
+    { id: 'humerus', name: 'Humerus', shots: [['humerus', 'anterior'], ['humerus', 'posterior']] },
+    { id: 'ulna', name: 'Ulna', shots: [['ulna', 'anterior'], ['ulna', 'posterior']] },
+    { id: 'radius', name: 'Radius', shots: [['radius', 'anterior'], ['radius', 'posterior']] },
+    { id: 'hand', name: 'Hand bones', shots: [['hand', 'anterior'], ['hand', 'posterior']] }
+  ];
+  function tapTargets(name, level, listId) {
+    var im = C.images[name], ok = allowedIds(listId), byTarget = {}, order = [];
+    if (!im) return [];
+    im.pins.forEach(function (p) {
+      if (!p.region || !p.region.length || !ok[p.id]) return;
+      var key = p.id, label = AQ.label(p.id, listId), many = false;
+      if (level.groupHand && byId[p.id].kind === 'hand') {
+        key = Object.keys(HAND_GROUPS).filter(function (g) { return HAND_GROUPS[g].indexOf(p.id) >= 0; })[0];
+        if (!key) return;
+        label = GROUP_NAMES[key];
+      } else if (byId[p.id].kind === 'hand' && !level.groupHand && CARPALS.indexOf(p.id) < 0) many = true;   // five metacarpals: any of them counts
+      if (!byTarget[key]) { byTarget[key] = { id: key, label: label, many: many, parts: [] }; order.push(key); }
+      byTarget[key].parts.push(p.region);           // one part per outlined piece
+    });
+    return order.map(function (k) { return byTarget[k]; });
+  }
+  // the right side only: one picture per shot, each target asked once
+  AQ.TAP_SIDE = 'right';
+  AQ.tapSteps = function (levelId, listId) {
+    var level = AQ.TAP_LEVELS.filter(function (l) { return l.id === levelId; })[0], out = [];
+    var asked = {};
+    level.shots.forEach(function (shot) {
+      var name = AQ.TAP_SIDE + '_' + shot[0] + '_' + shot[1], targets = tapTargets(name, level, listId);
+      // level 1 shows two pictures of the same bones: ask each bone once (the radius and ulna only on the first)
+      if (level.groupHand) targets = targets.filter(function (t) { var dup = asked[t.id]; asked[t.id] = true; return !dup; });
+      if (targets.length >= 2) out.push({ img: name, view: shot[1], targets: targets });
+    });
+    return out;
+  };
+  AQ.tapCount = function (levelId, listId) {
+    return AQ.tapSteps(levelId, listId).reduce(function (n, st) { return n + st.targets.length; }, 0);
+  };
+  // is the point (x, y, 0..1 of the picture) inside the target, or within `slack` pixels of its edge?
+  function inside(poly, x, y) {
+    var c = false;
+    for (var i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      var xi = poly[i], yi = poly[i + 1], xj = poly[j], yj = poly[j + 1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  }
+  function edgeDist(poly, x, y, w, h) {
+    var best = Infinity;
+    for (var i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      var ax = poly[j] * w, ay = poly[j + 1] * h, bx = poly[i] * w, by = poly[i + 1] * h, px = x * w, py = y * h;
+      var dx = bx - ax, dy = by - ay, t = dx || dy ? ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy) : 0;
+      t = Math.max(0, Math.min(1, t));
+      best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+    }
+    return best;
+  }
+  AQ.tapHit = function (target, x, y, w, h, slack) {
+    // a piece's outline can hold holes (even-odd filling), so count how many of its outlines contain the point
+    var hit = target.parts.some(function (region) {
+      return region.filter(function (poly) { return inside(poly, x, y); }).length % 2 === 1;
+    });
+    if (hit || !slack) return hit;
+    return target.parts.some(function (region) { return region.some(function (poly) { return edgeDist(poly, x, y, w, h) <= slack; }); });
   };
 })();

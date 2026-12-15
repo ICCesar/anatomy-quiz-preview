@@ -129,3 +129,24 @@ textarea { min-height: 84px; font-size: .8rem; font-family: ui-monospace, Consol
 body { display: flex; flex-direction: column; }
 .app { flex: 1 1 auto; height: auto; min-height: 0; width: 100%; }
 .legal { flex: none; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); text-align: center; font-size: .72rem; color: var(--muted); }
+
+/* ---------- tap to find ---------- */
+.tapentry { min-height: 64px; border-color: var(--accent); margin-bottom: 6px; }
+.field-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 6px; }
+.levels { display: flex; flex-direction: column; gap: 10px; }
+.levels .num { display: inline-block; min-width: 1.6em; color: var(--accent); font-family: var(--display); }
+.tapboard .stage { min-height: 200px; }
+.tapframe { cursor: crosshair; touch-action: manipulation; }
+.askverb { display: block; font-family: var(--body); font-size: .8rem; letter-spacing: .1em; color: var(--muted); }
+.hl .fill.ok { fill: var(--good); animation: none; opacity: .6; }
+.hl .edge.ok { stroke: var(--good); }
+.hl .fill.want { animation: glow 1.8s ease-in-out infinite; }
+.tapdot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+[hidden] { display: none !important; }
+.between { margin-top: 20vh; text-align: center; gap: 12px; }
+.tapctl { display: flex; gap: 2px; }
+.tapctl .btn { width: auto; min-height: 36px; padding: 4px 8px; }
+.stage { position: relative; }
+.pausecover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--panel); border-radius: 14px; }
+.pausecover p { font-family: var(--display); font-size: 2rem; text-transform: uppercase; }
+.pausecover .btn { width: auto; padding: 10px 28px; }
