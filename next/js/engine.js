@@ -183,14 +183,14 @@
   var HAND_GROUPS = { carpals: CARPALS, metacarpals: ['metacarpal'], phalanges: ['proximal_phalanx', 'middle_phalanx', 'distal_phalanx'] };
   var GROUP_NAMES = { carpals: 'Carpals', metacarpals: 'Metacarpals', phalanges: 'Phalanges' };
   AQ.TAP_LEVELS = [
-    { id: 'limb', name: 'Bones of the upper limb', note: 'Scapula, clavicle, humerus, ulna, radius, carpals, metacarpals, phalanges',
-      shots: [['upper_limb_as_modeled', 'anterior'], ['forearm_hand', 'anterior'], ['upper_limb_as_modeled', 'posterior'], ['forearm_hand', 'posterior']], groupHand: true },
+    { id: 'limb', name: 'Upper limb bones', note: 'Scapula, clavicle, humerus, ulna, radius, carpals, metacarpals, phalanges',
+      shots: [['upper_limb_as_modeled', 'anterior'], ['forearm_hand', 'anterior']], groupHand: true },
     { id: 'clavicle', name: 'Clavicle', shots: [['clavicle', 'superior'], ['clavicle', 'inferior']] },
     { id: 'scapula', name: 'Scapula', shots: [['scapula', 'anterior'], ['scapula', 'posterior']] },
     { id: 'humerus', name: 'Humerus', shots: [['humerus', 'anterior'], ['humerus', 'posterior']] },
     { id: 'ulna', name: 'Ulna', shots: [['ulna', 'anterior'], ['ulna', 'posterior']] },
     { id: 'radius', name: 'Radius', shots: [['radius', 'anterior'], ['radius', 'posterior']] },
-    { id: 'hand', name: 'Bones of the hand', shots: [['hand', 'anterior'], ['hand', 'posterior']] }
+    { id: 'hand', name: 'Hand bones', shots: [['hand', 'anterior'], ['hand', 'posterior']] }
   ];
   function tapTargets(name, level, listId) {
     var im = C.images[name], ok = allowedIds(listId), byTarget = {}, order = [];
@@ -208,19 +208,21 @@
     });
     return order.map(function (k) { return byTarget[k]; });
   }
-  // sides: 'left', 'right' or 'both' (both = every view on the left, then the same views flipped to the right)
-  AQ.tapSteps = function (levelId, sides, listId) {
+  // the right side only: one picture per shot, each target asked once
+  AQ.TAP_SIDE = 'right';
+  AQ.tapSteps = function (levelId, listId) {
     var level = AQ.TAP_LEVELS.filter(function (l) { return l.id === levelId; })[0], out = [];
-    (sides === 'both' ? ['left', 'right'] : [sides]).forEach(function (side) {
-      level.shots.forEach(function (shot) {
-        var name = side + '_' + shot[0] + '_' + shot[1], targets = tapTargets(name, level, listId);
-        if (targets.length >= 2) out.push({ img: name, side: side, view: shot[1], targets: targets });
-      });
+    var asked = {};
+    level.shots.forEach(function (shot) {
+      var name = AQ.TAP_SIDE + '_' + shot[0] + '_' + shot[1], targets = tapTargets(name, level, listId);
+      // level 1 shows two pictures of the same bones: ask each bone once (the radius and ulna only on the first)
+      if (level.groupHand) targets = targets.filter(function (t) { var dup = asked[t.id]; asked[t.id] = true; return !dup; });
+      if (targets.length >= 2) out.push({ img: name, view: shot[1], targets: targets });
     });
     return out;
   };
   AQ.tapCount = function (levelId, listId) {
-    return AQ.tapSteps(levelId, 'left', listId).reduce(function (n, st) { return n + st.targets.length; }, 0);
+    return AQ.tapSteps(levelId, listId).reduce(function (n, st) { return n + st.targets.length; }, 0);
   };
   // is the point (x, y, 0..1 of the picture) inside the target, or within `slack` pixels of its edge?
   function inside(poly, x, y) {

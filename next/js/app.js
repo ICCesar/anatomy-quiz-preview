@@ -275,105 +275,114 @@
   }
 
   /* ---------- tap to find ---------- */
+  // One timed pass: each structure is asked once, right or wrong, and the run goes on level by level to the end.
   var TAP_SLACK = 14;   // a tap this many screen pixels outside the outline still counts (fingers are wide, small notches are small)
   function tapMenu() {
     clearTimers();
-    var sides = store.get('tapsides', 'both');
-    root.innerHTML = '<h2>Tap to find</h2><p class="muted">The app names a bone or structure. Tap it on the picture. Untimed.</p>' +
-      '<div class="seg three" role="group" aria-label="Side"><button data-v="left">Left</button><button data-v="right">Right</button><button data-v="both">Both sides</button></div>' +
-      '<p class="muted small" id="sidehint"></p><div class="levels">' +
+    root.innerHTML = '<h2>Tap to find</h2><p class="muted">The app names a bone or structure; tap it on the picture within ' + AQ.TIME_LIMIT_MS / 1000 + ' seconds. ' +
+      'Each one is asked once. Pick where to start and the levels after it follow in order.</p><div class="levels">' +
       AQ.TAP_LEVELS.map(function (l, i) {
         var n = AQ.tapCount(l.id, me.listId);
-        return n ? '<button class="chip wide" data-i="' + i + '"><b class="num">' + (i + 1) + '</b> ' + esc(l.name) + '<span>' + esc(l.note || n + ' to find per side') + '</span></button>' : '';
+        return n ? '<button class="chip wide" data-i="' + i + '"><b class="num">' + (i + 1) + '</b> ' + esc(l.name) + '<span>' + esc(l.note || n + ' to find') + '</span></button>' : '';
       }).join('') + '</div><button class="btn quiet" id="back">Back</button>';
-    function paint() {
-      Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.v === sides)); });
-      $('#sidehint').textContent = sides === 'both' ? 'Each picture on the left side first, then the same pictures flipped to the right side.' : 'Only the ' + sides + ' side.';
-    }
-    Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (b) {
-      b.addEventListener('click', function () { sides = b.dataset.v; store.set('tapsides', sides); paint(); });
-    });
-    paint();
     on('#back', practiceMenu);
     Array.prototype.forEach.call(root.querySelectorAll('.levels .chip'), function (b) {
-      b.addEventListener('click', function () { tapLevel(+b.dataset.i, sides); });
+      b.addEventListener('click', function () { tapRun(+b.dataset.i); });
     });
   }
 
-  function tapLevel(li, sides) {
+  function tapRun(startLevel) {
     clearTimers();
-    var level = AQ.TAP_LEVELS[li], steps = AQ.tapSteps(level.id, sides, me.listId), rand = AQ.rng(AQ.newSeed());
-    var si = 0, queue = [], target = null, total = 0, done = 0, taps = 0, missed = {}, missedLabel = {}, locked = false;
-    steps.forEach(function (st) { total += st.targets.length; });
+    var rand = AQ.rng(AQ.newSeed()), levels = [];
+    for (var k = startLevel; k < AQ.TAP_LEVELS.length; k++) {
+      var steps = AQ.tapSteps(AQ.TAP_LEVELS[k].id, me.listId);
+      if (steps.length) levels.push({ level: AQ.TAP_LEVELS[k], num: k + 1, steps: steps, right: 0, asked: 0 });
+    }
+    var total = 0; levels.forEach(function (L) { L.steps.forEach(function (st) { total += st.targets.length; }); });
+    var li = 0, si = 0, queue = [], target = null, asked = 0, points = 0, missed = [], locked = true, t0 = 0;
     function startStep() {
-      var st = steps[si]; queue = AQ.shuffle(st.targets, rand);
-      root.innerHTML = '<section class="play"><div class="scorebar"><div class="who"><span class="name">' + esc(level.name) + '</span><span class="pts" id="done">' + done + ' / ' + total + '</span></div>' +
-        '<div class="round">' + esc(cap(st.side) + ' · ' + st.view) + '</div><div class="who rival"><button class="btn quiet" id="finish">Finish</button></div></div>' +
-        '<p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
+      clearTimers();
+      var L = levels[li], st = L.steps[si]; queue = AQ.shuffle(st.targets, rand);
+      root.innerHTML = '<section class="play"><div class="scorebar"><div class="who"><span class="name">' + esc(L.num + '. ' + L.level.name) + '</span><span class="pts" id="pts">' + fmt(points) + '</span></div>' +
+        '<div class="round" id="count"></div><div class="who rival"><button class="btn quiet" id="finish">Finish</button></div></div>' +
+        '<div class="timer"><i id="bar"></i></div><p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
         '<div class="frame tapframe" data-w="' + C.images[st.img].size[0] + '" data-h="' + C.images[st.img].size[1] + '"><img src="images/' + st.img + '.webp" alt="Rendered bone">' +
         '<svg class="hl" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><span class="tapdot" hidden></span></div></div></div>' +
-        '<div class="under"><span class="gain" id="fb"></span><button class="btn quiet" id="show">Show me</button></div></section>';
+        '<div class="under"><span class="gain" id="fb"></span><span class="muted small">' + esc(st.view.charAt(0).toUpperCase() + st.view.slice(1)) + ' view</span></div></section>';
       fitFrames();
       on('#finish', function () { summary(false); });
-      on('#show', function () { if (!locked) miss(null); });
       $('.tapframe').addEventListener('click', function (e) {
         if (locked) return;
         var r = this.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-        taps++;
-        if (AQ.tapHit(target, x, y, r.width, r.height, TAP_SLACK)) return hit();
+        if (AQ.tapHit(target, x, y, r.width, r.height, TAP_SLACK)) return result(true);
         var dot = $('.tapdot'); dot.hidden = false; dot.style.left = x * 100 + '%'; dot.style.top = y * 100 + '%';
-        var other = steps[si].targets.filter(function (t) { return t !== target && AQ.tapHit(t, x, y, r.width, r.height, 0); })[0];
-        miss(other || null);
+        var other = st.targets.filter(function (t) { return t !== target && AQ.tapHit(t, x, y, r.width, r.height, 0); })[0];
+        result(false, other ? 'That is the ' + other.label.toLowerCase() : 'Missed');
       });
       ask();
     }
-    function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
     function ask() {
-      locked = false; target = queue.shift();
+      clearTimers();
+      target = queue.shift(); asked++; levels[li].asked++;
       $('.hl').innerHTML = ''; $('.tapdot').hidden = true; $('#fb').textContent = ''; $('#fb').className = 'gain';
+      $('#count').textContent = asked + ' / ' + total;
       $('#ask').innerHTML = '<span class="askverb">' + (target.many ? 'Tap any' : 'Tap the') + '</span>' + esc(target.label);
-      var b = $('.under .btn:not(#show)'); if (b) b.remove();
-      $('#show').hidden = false;
+      locked = false; t0 = performance.now();
+      var bar = $('#bar');
+      (function tick() {
+        var el = performance.now() - t0;
+        bar.style.transform = 'scaleX(' + Math.max(0, 1 - el / AQ.TIME_LIMIT_MS) + ')';
+        if (el >= AQ.TIME_LIMIT_MS) { result(false, 'Out of time'); return; }
+        raf = requestAnimationFrame(tick);
+      })();
     }
     function draw(t, cls) {
       $('.hl').innerHTML += t.parts.map(function (region) {
         var d = pathD(region); return '<path class="fill ' + cls + '" fill-rule="evenodd" d="' + d + '"></path><path class="edge ' + cls + '" d="' + d + '"></path>';
       }).join('');
     }
-    function hit() {
-      locked = true; done++; $('#done').textContent = done + ' / ' + total;
-      draw(target, 'ok'); $('#fb').textContent = 'Correct'; $('#fb').className = 'gain good'; $('#show').hidden = true;
-      later(advance, 750);
-    }
-    function miss(other) {
-      locked = true; missed[target.id] = (missed[target.id] || 0) + 1; missedLabel[target.id] = target.label;
-      draw(target, 'want');
-      $('#fb').textContent = other ? 'That is the ' + other.label.toLowerCase() : (taps ? 'Not quite. Here it is' : 'Here it is');
-      $('#fb').className = 'gain bad'; $('#show').hidden = true;
-      queue.splice(Math.min(2, queue.length), 0, target);   // it comes back a couple of taps later
-      var nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = 'Next'; nx.addEventListener('click', advance);
-      $('.under').appendChild(nx); nx.focus();
+    function result(ok, why) {
+      if (locked) return; locked = true; clearTimers();
+      var ms = Math.min(AQ.TIME_LIMIT_MS, Math.round(performance.now() - t0)), gain = AQ.score(ok, ms);
+      points += gain; $('#pts').textContent = fmt(points);
+      if (ok) { levels[li].right++; draw(target, 'ok'); $('#fb').textContent = '+' + gain; $('#fb').className = 'gain good'; }
+      else { missed.push({ label: target.label, level: levels[li].level.name }); draw(target, 'want'); $('#fb').textContent = why; $('#fb').className = 'gain bad'; }
+      later(advance, ok ? 700 : 1800);
     }
     function advance() {
       if (queue.length) return ask();
       si++;
-      if (si < steps.length) startStep(); else summary(true);
+      if (si < levels[li].steps.length) return startStep();
+      li++; si = 0;
+      if (li >= levels.length) return summary(true);
+      between();
+    }
+    function between() {          // short pause between levels; carries on by itself
+      clearTimers();
+      var prev = levels[li - 1], L = levels[li];
+      root.innerHTML = '<section class="card between"><p class="muted small">' + esc(prev.level.name) + ': ' + prev.right + ' of ' + prev.asked + ' found</p>' +
+        '<p class="small muted">Next</p><h2>' + esc(L.num + '. ' + L.level.name) + '</h2>' +
+        '<button class="btn primary" id="go">Go</button><button class="btn quiet" id="finish">Finish here</button></section>';
+      on('#go', startStep); on('#finish', function () { summary(false); });
+      later(startStep, 3500);
     }
     function summary(complete) {
       clearTimers();
-      var ids = Object.keys(missed).sort(function (a, b) { return missed[b] - missed[a]; }), nextLevel = null;
-      for (var k = li + 1; k < AQ.TAP_LEVELS.length; k++) if (AQ.tapCount(AQ.TAP_LEVELS[k].id, me.listId)) { nextLevel = k; break; }
-      root.innerHTML = '<h2>' + (complete ? esc(level.name) + ': done' : 'Tap to find summary') + '</h2>' +
-        '<p class="muted">' + done + ' of ' + total + ' found' + (ids.length ? ', ' + ids.length + ' needed a second try.' : ', all on the first try.') + '</p>' +
-        (ids.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + ids.map(function (id) {
-          return '<li><span class="dot"></span><span>' + esc(missedLabel[id]) + '</span><span class="pts">missed ' + missed[id] + '</span></li>';
+      var played = levels.filter(function (L) { return L.asked; });
+      var right = played.reduce(function (n, L) { return n + L.right; }, 0), answered = played.reduce(function (n, L) { return n + L.asked; }, 0);
+      root.innerHTML = '<h2>' + (complete ? 'All levels done' : 'Tap to find summary') + '</h2>' +
+        '<div class="final"><div class="side"><p class="small muted">Points</p><p class="pts">' + fmt(points) + '</p></div>' +
+        '<div class="side"><p class="small muted">Found</p><p class="pts">' + right + '<span class="small muted"> / ' + answered + '</span></p></div></div>' +
+        '<section class="card"><ul class="recap">' + played.map(function (L) {
+          return '<li><span class="dot' + (L.right === L.asked ? ' ok' : '') + '"></span><span>' + esc(L.level.name) + '</span><span class="pts">' + L.right + ' / ' + L.asked + '</span></li>';
+        }).join('') + '</ul></section>' +
+        (missed.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + missed.map(function (m) {
+          return '<li><span class="dot"></span><span>' + esc(m.label) + ' <span class="muted small">' + esc(m.level) + '</span></span><span></span></li>';
         }).join('') + '</ul></section>' : '') +
-        (complete && nextLevel !== null ? '<button class="btn primary" id="nextlevel">Next: ' + esc(AQ.TAP_LEVELS[nextLevel].name) + '</button>' : '') +
-        '<div class="row"><button class="btn" id="again">' + (complete ? 'Repeat this level' : 'Try again') + '</button><button class="btn" id="levels">All levels</button></div>';
-      on('#again', function () { tapLevel(li, sides); }); on('#levels', tapMenu);
-      on('#nextlevel', function () { tapLevel(nextLevel, sides); });
+        '<div class="row"><button class="btn" id="again">Play again</button><button class="btn" id="levels">Levels</button></div><button class="btn quiet" id="home">Home</button>';
+      on('#again', function () { tapRun(startLevel); }); on('#levels', tapMenu); on('#home', function () { home(); });
     }
-    if (!steps.length) return tapMenu();
+    if (!levels.length) return tapMenu();
     startStep();
   }
 

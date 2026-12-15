@@ -133,7 +133,6 @@ body { display: flex; flex-direction: column; }
 /* ---------- tap to find ---------- */
 .tapentry { min-height: 64px; border-color: var(--accent); margin-bottom: 6px; }
 .field-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 6px; }
-.seg.three { grid-template-columns: 1fr 1fr 1fr; }
 .levels { display: flex; flex-direction: column; gap: 10px; }
 .levels .num { display: inline-block; min-width: 1.6em; color: var(--accent); font-family: var(--display); }
 .tapboard .stage { min-height: 200px; }
@@ -144,3 +143,4 @@ body { display: flex; flex-direction: column; }
 .hl .fill.want { animation: glow 1.8s ease-in-out infinite; }
 .tapdot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px #fff; pointer-events: none; }
 [hidden] { display: none !important; }
+.between { margin-top: 20vh; text-align: center; gap: 12px; }
