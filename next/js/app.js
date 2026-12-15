@@ -69,7 +69,7 @@
     var lists = C.lists.map(function (l) {
       return '<option value="' + esc(l.id) + '"' + (l.id === me.listId ? ' selected' : '') + '>' + esc(l.school + ' · ' + l.course + ' · ' + l.name) + '</option>';
     }).join('');
-    var ch = pending ? '<section class="card challenge-card"><p><b>' + esc(pending.name) + '</b> challenged you and scored <b>' + fmt(AQ.total(pending.results)) + '</b>.</p>' +
+    var ch = pending ? '<section class="card challenge-card"><p><b>' + esc(pending.name) + '</b> challenged you' + (pending.tap != null ? ' to Tap to find' : '') + ' and scored <b>' + fmt(AQ.total(pending.results)) + '</b>.</p>' +
       (pending.sameVersion ? '' : '<p class="small muted">This code was made with a different version of the question bank, so the questions may not match exactly.</p>') +
       '<button class="btn primary" id="accept">Accept challenge</button></section>' : '';
     root.innerHTML =
@@ -93,7 +93,11 @@
     });
     on('#practice', practiceMenu);
     on('#entercode', codeEntry);
-    on('#accept', function () { var p = pending; pending = null; startMatch({ seed: p.seed, listId: p.listId, scope: p.scope, rival: { name: p.name, results: p.results } }); });
+    on('#accept', function () {
+      var p = pending; pending = null;
+      if (p.tap != null) return tapRun(p.tap, 'timed', { seed: p.seed, listId: p.listId, rival: { name: p.name, results: p.results } });
+      startMatch({ seed: p.seed, listId: p.listId, scope: p.scope, rival: { name: p.name, results: p.results } });
+    });
   }
 
   function codeEntry() {
@@ -275,42 +279,67 @@
   }
 
   /* ---------- tap to find ---------- */
-  // One timed pass: each structure is asked once, right or wrong, and the run goes on level by level to the end.
+  // Two ways to play, both going level by level from the chosen one to the end:
+  // practice: untimed, a miss comes back a few turns later and must then be found twice;
+  // timed: each structure asked once, 10 seconds each, points for speed, and a challenge code for a friend.
   var TAP_SLACK = 14;   // a tap this many screen pixels outside the outline still counts (fingers are wide, small notches are small)
   function tapMenu() {
     clearTimers();
-    root.innerHTML = '<h2>Tap to find</h2><p class="muted">The app names a bone or structure; tap it on the picture within ' + AQ.TIME_LIMIT_MS / 1000 + ' seconds. ' +
-      'Each one is asked once. Pick where to start and the levels after it follow in order.</p><div class="levels">' +
+    var mode = store.get('tapmode', 'practice');
+    root.innerHTML = '<h2>Tap to find</h2><p class="muted">The app names a bone or structure; tap it on the picture. Pick where to start and the levels after it follow in order.</p>' +
+      '<div class="seg" role="group" aria-label="How to play"><button data-m="practice">Practice</button><button data-m="timed">Timed</button></div>' +
+      '<p class="muted small" id="modehint"></p><div class="levels">' +
       AQ.TAP_LEVELS.map(function (l, i) {
         var n = AQ.tapCount(l.id, me.listId);
         return n ? '<button class="chip wide" data-i="' + i + '"><b class="num">' + (i + 1) + '</b> ' + esc(l.name) + '<span>' + esc(l.note || n + ' to find') + '</span></button>' : '';
       }).join('') + '</div><button class="btn quiet" id="back">Back</button>';
+    function paint() {
+      Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.m === mode)); });
+      $('#modehint').textContent = mode === 'practice'
+        ? 'Untimed. Miss one and it comes back a little later, until you find it twice.'
+        : AQ.TIME_LIMIT_MS / 1000 + ' seconds each, every structure once. Faster taps score more, and you can challenge a friend to beat your run.';
+    }
+    Array.prototype.forEach.call(root.querySelectorAll('.seg button'), function (b) {
+      b.addEventListener('click', function () { mode = b.dataset.m; store.set('tapmode', mode); paint(); });
+    });
+    paint();
     on('#back', practiceMenu);
     Array.prototype.forEach.call(root.querySelectorAll('.levels .chip'), function (b) {
-      b.addEventListener('click', function () { tapRun(+b.dataset.i); });
+      b.addEventListener('click', function () { tapRun(+b.dataset.i, mode); });
     });
   }
 
-  function tapRun(startLevel) {
+  // cfg (timed only, optional): { seed, listId, rival: { name, results } } to replay a friend's run
+  function tapRun(startLevel, mode, cfg) {
     clearTimers();
-    var rand = AQ.rng(AQ.newSeed()), levels = [];
+    cfg = cfg || {};
+    var timed = mode === 'timed', listId = cfg.listId || me.listId, seed = cfg.seed || AQ.newSeed(), rand = AQ.rng(seed), levels = [];
     for (var k = startLevel; k < AQ.TAP_LEVELS.length; k++) {
-      var steps = AQ.tapSteps(AQ.TAP_LEVELS[k].id, me.listId);
+      var steps = AQ.tapSteps(AQ.TAP_LEVELS[k].id, listId);
       if (steps.length) levels.push({ level: AQ.TAP_LEVELS[k], num: k + 1, steps: steps, right: 0, asked: 0 });
     }
     var total = 0; levels.forEach(function (L) { L.steps.forEach(function (st) { total += st.targets.length; }); });
-    var li = 0, si = 0, queue = [], target = null, asked = 0, points = 0, missed = [], locked = true, t0 = 0;
+    var rival = cfg.rival || null, rivalPts = 0;
+    var li = 0, si = 0, queue = [], need = {}, target = null, done = 0, points = 0, missed = {}, missedInfo = {}, results = [];
+    var locked = true, t0 = 0, pausedAt = 0;
     function startStep() {
       clearTimers();
-      var L = levels[li], st = L.steps[si]; queue = AQ.shuffle(st.targets, rand);
-      root.innerHTML = '<section class="play"><div class="scorebar"><div class="who"><span class="name">' + esc(L.num + '. ' + L.level.name) + '</span><span class="pts" id="pts">' + fmt(points) + '</span></div>' +
-        '<div class="round" id="count"></div><div class="who rival"><button class="btn quiet" id="finish">Finish</button></div></div>' +
-        '<div class="timer"><i id="bar"></i></div><p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
+      var L = levels[li], st = L.steps[si]; queue = AQ.shuffle(st.targets, rand); need = {};
+      st.targets.forEach(function (t) { need[t.id] = 1; });
+      root.innerHTML = '<section class="play"><div class="scorebar"><div class="who"><span class="name">' + esc(L.num + '. ' + L.level.name) + '</span><span class="pts" id="pts">' +
+        (timed ? fmt(points) : done + ' / ' + total) + '</span></div>' +
+        '<div class="round" id="count"></div><div class="who rival">' +
+        (rival ? '<span class="name">' + esc(rival.name) + '</span><span class="pts" id="rv">' + fmt(rivalPts) + '</span>' : '') +
+        '<span class="tapctl">' + (timed ? '<button class="btn quiet" id="pause">Pause</button>' : '') + '<button class="btn quiet" id="finish">Finish</button></span></div></div>' +
+        (timed ? '<div class="timer"><i id="bar"></i></div>' : '') + '<p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
         '<div class="frame tapframe" data-w="' + C.images[st.img].size[0] + '" data-h="' + C.images[st.img].size[1] + '"><img src="images/' + st.img + '.webp" alt="Rendered bone">' +
-        '<svg class="hl" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><span class="tapdot" hidden></span></div></div></div>' +
-        '<div class="under"><span class="gain" id="fb"></span><span class="muted small">' + esc(st.view.charAt(0).toUpperCase() + st.view.slice(1)) + ' view</span></div></section>';
+        '<svg class="hl" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><span class="tapdot" hidden></span></div>' +
+        '<div class="pausecover" hidden><p>Paused</p><button class="btn primary" id="resume">Resume</button></div></div></div>' +
+        '<div class="under"><span class="gain" id="fb"></span>' + (timed ? '<span class="muted small">' + esc(st.view.charAt(0).toUpperCase() + st.view.slice(1)) + ' view</span>' : '<button class="btn quiet" id="show">Show me</button>') + '</div></section>';
       fitFrames();
       on('#finish', function () { summary(false); });
+      on('#pause', pause); on('#resume', resume);
+      on('#show', function () { if (!locked) result(false, 'Here it is'); });
       $('.tapframe').addEventListener('click', function (e) {
         if (locked) return;
         var r = this.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -323,18 +352,31 @@
     }
     function ask() {
       clearTimers();
-      target = queue.shift(); asked++; levels[li].asked++;
+      target = queue.shift();
       $('.hl').innerHTML = ''; $('.tapdot').hidden = true; $('#fb').textContent = ''; $('#fb').className = 'gain';
-      $('#count').textContent = asked + ' / ' + total;
+      $('#count').textContent = timed ? (results.length + 1) + ' / ' + total : '';
       $('#ask').innerHTML = '<span class="askverb">' + (target.many ? 'Tap any' : 'Tap the') + '</span>' + esc(target.label);
+      if ($('#show')) $('#show').hidden = false;
       locked = false; t0 = performance.now();
-      var bar = $('#bar');
-      (function tick() {
-        var el = performance.now() - t0;
-        bar.style.transform = 'scaleX(' + Math.max(0, 1 - el / AQ.TIME_LIMIT_MS) + ')';
-        if (el >= AQ.TIME_LIMIT_MS) { result(false, 'Out of time'); return; }
-        raf = requestAnimationFrame(tick);
-      })();
+      if (timed) tick();
+    }
+    function tick() {
+      var el = performance.now() - t0;
+      $('#bar').style.transform = 'scaleX(' + Math.max(0, 1 - el / AQ.TIME_LIMIT_MS) + ')';
+      if (el >= AQ.TIME_LIMIT_MS) { result(false, 'Out of time'); return; }
+      raf = requestAnimationFrame(tick);
+    }
+    // pausing hides the picture and the question, so nobody can study it with the clock stopped
+    function pause() {
+      if (locked || pausedAt) return;
+      clearTimers(); pausedAt = performance.now(); locked = true;
+      $('.tapframe').hidden = true; $('#ask').style.visibility = 'hidden'; $('.pausecover').hidden = false; $('#pause').disabled = true;
+    }
+    function resume() {
+      if (!pausedAt) return;
+      t0 += performance.now() - pausedAt; pausedAt = 0; locked = false;
+      $('.tapframe').hidden = false; $('#ask').style.visibility = ''; $('.pausecover').hidden = true; $('#pause').disabled = false;
+      fitFrames(); tick();
     }
     function draw(t, cls) {
       $('.hl').innerHTML += t.parts.map(function (region) {
@@ -343,10 +385,27 @@
     }
     function result(ok, why) {
       if (locked) return; locked = true; clearTimers();
-      var ms = Math.min(AQ.TIME_LIMIT_MS, Math.round(performance.now() - t0)), gain = AQ.score(ok, ms);
-      points += gain; $('#pts').textContent = fmt(points);
-      if (ok) { levels[li].right++; draw(target, 'ok'); $('#fb').textContent = '+' + gain; $('#fb').className = 'gain good'; }
-      else { missed.push({ label: target.label, level: levels[li].level.name }); draw(target, 'want'); $('#fb').textContent = why; $('#fb').className = 'gain bad'; }
+      var L = levels[li], key = target.id + '|' + L.steps[si].img, gain = 0;      // per picture: the same landmark can be asked in two views
+      if (timed) {
+        var ms = Math.min(AQ.TIME_LIMIT_MS, Math.round(performance.now() - t0)); gain = AQ.score(ok, ms);
+        results.push([ok ? 1 : 0, ms]); points += gain; $('#pts').textContent = fmt(points); L.asked++;
+        if (ok) { L.right++; done++; } else { missed[key] = 1; missedInfo[key] = { label: target.label, level: L.level.name }; }
+        if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
+      } else {
+        if (!missed[key] && need[target.id] === 1) L.asked++;
+        if (ok) {
+          need[target.id]--;
+          if (need[target.id] > 0) queue.splice(Math.min(4, queue.length), 0, target);      // missed before: once more to clear it
+          else { done++; if (!missed[key]) L.right++; }
+        } else {
+          missed[key] = (missed[key] || 0) + 1; missedInfo[key] = { label: target.label, level: L.level.name };
+          need[target.id] = 2; queue.splice(Math.min(2, queue.length), 0, target);           // back in a couple of turns
+        }
+        $('#pts').textContent = done + ' / ' + total;
+      }
+      if (ok) { draw(target, 'ok'); $('#fb').textContent = timed ? '+' + gain : 'Correct'; $('#fb').className = 'gain good'; }
+      else { draw(target, 'want'); $('#fb').textContent = why; $('#fb').className = 'gain bad'; }
+      if ($('#show')) $('#show').hidden = true;
       later(advance, ok ? 700 : 1800);
     }
     function advance() {
@@ -360,7 +419,7 @@
     function between() {          // short pause between levels; carries on by itself
       clearTimers();
       var prev = levels[li - 1], L = levels[li];
-      root.innerHTML = '<section class="card between"><p class="muted small">' + esc(prev.level.name) + ': ' + prev.right + ' of ' + prev.asked + ' found</p>' +
+      root.innerHTML = '<section class="card between"><p class="muted small">' + esc(prev.level.name) + ': ' + prev.right + ' of ' + prev.asked + (timed ? ' found' : ' found first time') + '</p>' +
         '<p class="small muted">Next</p><h2>' + esc(L.num + '. ' + L.level.name) + '</h2>' +
         '<button class="btn primary" id="go">Go</button><button class="btn quiet" id="finish">Finish here</button></section>';
       on('#go', startStep); on('#finish', function () { summary(false); });
@@ -369,18 +428,42 @@
     function summary(complete) {
       clearTimers();
       var played = levels.filter(function (L) { return L.asked; });
-      var right = played.reduce(function (n, L) { return n + L.right; }, 0), answered = played.reduce(function (n, L) { return n + L.asked; }, 0);
-      root.innerHTML = '<h2>' + (complete ? 'All levels done' : 'Tap to find summary') + '</h2>' +
-        '<div class="final"><div class="side"><p class="small muted">Points</p><p class="pts">' + fmt(points) + '</p></div>' +
-        '<div class="side"><p class="small muted">Found</p><p class="pts">' + right + '<span class="small muted"> / ' + answered + '</span></p></div></div>' +
+      var right = played.reduce(function (n, L) { return n + L.right; }, 0), asked = played.reduce(function (n, L) { return n + L.asked; }, 0);
+      var keys = Object.keys(missed), head, boxes;
+      if (timed && rival) {
+        var win = points > rivalPts, tie = points === rivalPts;
+        head = tie ? 'Dead even' : win ? 'You win' : esc(rival.name) + ' wins';
+        boxes = '<div class="final"><div class="side' + (win ? ' win' : '') + '"><p class="small muted">' + esc(me.name || 'You') + '</p><p class="pts">' + fmt(points) + '</p></div>' +
+          '<div class="side rival' + (!win && !tie ? ' win' : '') + '"><p class="small muted">' + esc(rival.name) + '</p><p class="pts">' + fmt(rivalPts) + '</p></div></div>';
+      } else {
+        head = complete ? 'All levels done' : 'Tap to find summary';
+        boxes = '<div class="final"><div class="side"><p class="small muted">' + (timed ? 'Points' : 'Done') + '</p><p class="pts">' + (timed ? fmt(points) : done + '<span class="small muted"> / ' + total + '</span>') + '</p></div>' +
+          '<div class="side"><p class="small muted">' + (timed ? 'Found' : 'First try') + '</p><p class="pts">' + right + '<span class="small muted"> / ' + asked + '</span></p></div></div>';
+      }
+      root.innerHTML = '<h2>' + head + '</h2>' + boxes +
+        (timed && !rival && complete ? '<button class="btn primary" id="share">Challenge a friend</button><div id="sharebox"></div>' : '') +
         '<section class="card"><ul class="recap">' + played.map(function (L) {
           return '<li><span class="dot' + (L.right === L.asked ? ' ok' : '') + '"></span><span>' + esc(L.level.name) + '</span><span class="pts">' + L.right + ' / ' + L.asked + '</span></li>';
         }).join('') + '</ul></section>' +
-        (missed.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + missed.map(function (m) {
-          return '<li><span class="dot"></span><span>' + esc(m.label) + ' <span class="muted small">' + esc(m.level) + '</span></span><span></span></li>';
+        (keys.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + keys.map(function (k) {
+          return '<li><span class="dot"></span><span>' + esc(missedInfo[k].label) + ' <span class="muted small">' + esc(missedInfo[k].level) + '</span></span><span class="pts">' + (timed ? '' : 'missed ' + missed[k]) + '</span></li>';
         }).join('') + '</ul></section>' : '') +
         '<div class="row"><button class="btn" id="again">Play again</button><button class="btn" id="levels">Levels</button></div><button class="btn quiet" id="home">Home</button>';
-      on('#again', function () { tapRun(startLevel); }); on('#levels', tapMenu); on('#home', function () { home(); });
+      on('#again', function () { tapRun(startLevel, mode); }); on('#levels', tapMenu); on('#home', function () { home(); });
+      on('#share', function () {
+        var code = AQ.encodeChallenge({ seed: seed, listId: listId, scope: 'tap', tap: startLevel, name: me.name || 'A friend', results: results });
+        var hosted = /^https?:$/.test(location.protocol) && window.top === window.self;
+        var text = hosted ? location.origin + location.pathname + '#c=' + code : code;
+        $('#sharebox').innerHTML = '<section class="card"><p>' + (hosted ? 'Send this link. ' : 'Send this code. Your friend taps <b>Enter a code</b> on the home screen. ') +
+          'They get the same run, in the same order, and race your ' + fmt(points) + ' points.</p><textarea id="codeout" readonly aria-label="Challenge to send">' + esc(text) + '</textarea>' +
+          '<button class="btn" id="copy">Copy</button><p class="note" id="copied"></p></section>';
+        on('#copy', function () {
+          var ta = $('#codeout'); ta.select();
+          var okMsg = function () { $('#copied').textContent = 'Copied. Paste it into a text or email.'; };
+          try { navigator.clipboard.writeText(text).then(okMsg, function () { $('#copied').textContent = 'Select the text above and copy it.'; }); }
+          catch (e) { try { document.execCommand('copy'); okMsg(); } catch (e2) { $('#copied').textContent = 'Select the text above and copy it.'; } }
+        });
+      });
     }
     if (!levels.length) return tapMenu();
     startStep();

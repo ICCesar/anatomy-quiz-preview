@@ -163,7 +163,9 @@
     return decodeURIComponent(escape(atob(code)));
   }
   AQ.encodeChallenge = function (ch) {
-    return 'AQ1.' + b64encode(JSON.stringify({ v: C.version, s: ch.seed, l: ch.listId, c: ch.scope, n: ch.name, r: ch.results }));
+    var o = { v: C.version, s: ch.seed, l: ch.listId, c: ch.scope, n: ch.name, r: ch.results };
+    if (ch.tap != null) o.t = ch.tap;                      // a Tap to find run: the level it started from
+    return 'AQ1.' + b64encode(JSON.stringify(o));
   };
   AQ.decodeChallenge = function (text) {
     try {
@@ -173,7 +175,7 @@
       if (!o.s || !Array.isArray(o.r)) return null;
       return { version: o.v, seed: o.s, listId: o.l, scope: o.c || 'all', name: String(o.n || 'A friend').slice(0, 24),
                results: o.r.map(function (r) { return [r[0] ? 1 : 0, Math.max(0, +r[1] || 0)]; }),
-               sameVersion: o.v === C.version };
+               sameVersion: o.v === C.version, tap: typeof o.t === 'number' ? o.t : null };
     } catch (e) { return null; }
   };
 
