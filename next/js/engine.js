@@ -72,6 +72,7 @@
     }
     Object.keys(C.images).sort().forEach(function (name) {
       var im = C.images[name];
+      if (im.tap) return;                                   // Tap to find pictures are not used for four-choice questions
       if (BONES.indexOf(im.group) >= 0) add(im.group, { img: name, pin: null });   // whole-bone question
       im.pins.forEach(function (p) { add(p.id, { img: name, pin: p }); });
     });
@@ -184,7 +185,7 @@
   var GROUP_NAMES = { carpals: 'Carpals', metacarpals: 'Metacarpals', phalanges: 'Phalanges' };
   AQ.TAP_LEVELS = [
     { id: 'limb', name: 'Upper limb bones', note: 'Scapula, clavicle, humerus, ulna, radius, carpals, metacarpals, phalanges',
-      shots: [['upper_limb_as_modeled', 'anterior'], ['forearm_hand', 'anterior']], groupHand: true },
+      shots: [['upper_limb_anatomical', 'anterior']], groupHand: true },
     { id: 'clavicle', name: 'Clavicle', shots: [['clavicle', 'superior'], ['clavicle', 'inferior']] },
     { id: 'scapula', name: 'Scapula', shots: [['scapula', 'anterior'], ['scapula', 'posterior']] },
     { id: 'humerus', name: 'Humerus', shots: [['humerus', 'anterior'], ['humerus', 'posterior']] },
