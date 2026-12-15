@@ -55,6 +55,8 @@
   /* ---------- home ---------- */
   // the pin review page is a private tool: link to it from your own computer or private copy, not from the public site
   var reviewHere = location.protocol === 'file:' || window.top !== window.self;
+  // "Support development" link on the home screen. Leave empty to hide it.
+  var SUPPORT_URL = '';
   function home(note) {
     clearTimers();
     // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
@@ -68,7 +70,7 @@
       (pending.sameVersion ? '' : '<p class="small muted">This code was made with a different version of the question bank, so the questions may not match exactly.</p>') +
       '<button class="btn primary" id="accept">Accept challenge</button></section>' : '';
     root.innerHTML =
-      '<header class="hero"><div><p class="tag">Upper limb · Beta</p><h1>Anatomy Quiz</h1><p class="muted">Name the highlighted structure. Faster answers score more.</p></div>' +
+      '<header class="hero"><div><p class="tag">Upper limb · Preview</p><h1>Anatomy Quiz</h1><p class="muted">Name the highlighted structure. Faster answers score more.</p></div>' +
       '<div class="specimen">' + frameHtml(heroQ) + '</div></header>' + ch +
       '<div class="field"><label for="name">Your name</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Shown on the scoreboard" value="' + esc(me.name) + '"></div>' +
       '<button class="btn primary" id="quick">Quick match</button>' +
@@ -76,7 +78,9 @@
       '<button class="btn stack" id="entercode">Enter a code<span class="sub">Play a friend\'s match</span></button></div>' +
       (C.lists.length > 1 ? '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' : '') +
       '<p class="note" id="note">' + esc(note || '') + '</p>' +
-      '<p class="small muted">Beta ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
+      '<p class="small muted preview-note">This free preview covers the upper limb. The full app, with the whole skeleton and more, is in the works.' +
+      (SUPPORT_URL ? ' <a href="' + esc(SUPPORT_URL) + '" target="_blank" rel="noopener">Support development</a>' : '') + '</p>' +
+      '<p class="small muted">Preview ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
     fitFrames();
     $('#name').addEventListener('change', function (e) { me.name = e.target.value.trim(); store.set('name', me.name); });
     if ($('#list')) $('#list').addEventListener('change', function (e) { me.listId = e.target.value; store.set('list', me.listId); home(); });

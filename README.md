@@ -1,6 +1,6 @@
-# Anatomy Quiz (beta)
+# Anatomy Quiz (preview)
 
-Image-based anatomy quiz for college students: name the highlighted structure, and faster answers score more.
+Free preview of an image-based anatomy quiz for college students, live at https://quiz.iccesar.com: name the highlighted structure, and faster answers score more.
 
 This branch holds the built web app that GitHub Pages serves. It is plain HTML, CSS and JavaScript with no build step.
 
