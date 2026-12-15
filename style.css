@@ -6,7 +6,7 @@
   --line: #2c4655;       /* borders */
   --bone: #f1e9d8;       /* main text, same family as the bone renders */
   --muted: #8fa5b1;      /* secondary text */
-  --accent: #f0b23e;     /* primary actions, timer */
+  --accent: #3cc8c8;     /* primary actions, timer (teal; was yellow #f0b23e) */
   --pin: #ff3f66;        /* the landmark marker */
   --good: #45c48d;
   --bad: #f0635f;
@@ -34,7 +34,7 @@ a { color: var(--accent); }
 /* ---------- shared pieces ---------- */
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; padding: 10px 16px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--panel); font-weight: 600; text-align: center; }
 .btn:hover { background: var(--panel-2); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #1c1503; font-family: var(--display); font-size: 1.5rem; text-transform: uppercase; letter-spacing: .03em; min-height: 62px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); font-family: var(--display); font-size: 1.5rem; text-transform: uppercase; letter-spacing: .03em; min-height: 62px; }
 .btn.primary:hover { filter: brightness(1.07); }
 .btn.quiet { background: transparent; min-height: 44px; color: var(--muted); border-color: transparent; }
 .btn .sub { display: block; font-weight: 400; font-size: .85rem; color: var(--muted); }
@@ -172,4 +172,4 @@ body { display: flex; flex-direction: column; }
 .field-label + .seg { margin-top: 0; }
 .support { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); }
 .support-btn { min-height: 46px; background: transparent; border-color: var(--accent); color: var(--accent); text-decoration: none; font-size: 1rem; }
-.support-btn:hover { background: rgba(240, 178, 62, .1); }
+.support-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
