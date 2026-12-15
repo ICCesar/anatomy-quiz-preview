@@ -254,4 +254,10 @@
     if (hit || !slack) return hit;
     return target.parts.some(function (region) { return region.some(function (poly) { return edgeDist(poly, x, y, w, h) <= slack; }); });
   };
+
+  /* ---------- spell it: type the name of the marked structure ---------- */
+  // only the letters count: capitals, spaces and hyphens are ignored when checking
+  AQ.letters = function (name) { return String(name).toLowerCase().replace(/[^a-z]/g, ''); };
+  // longer names get more time: 8 seconds plus 0.75 seconds a letter
+  AQ.spellLimit = function (name) { return 8000 + 750 * AQ.letters(name).length; };
 })();
