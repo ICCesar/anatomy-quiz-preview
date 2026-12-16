@@ -106,7 +106,7 @@
     });
   }
 
-  // Quick match: seven questions against a rival, either by picking the answer or by tapping the picture
+  // Quick match: ten questions against a rival, either by picking the answer or by tapping the picture
   function matchMenu() {
     clearTimers();
     root.innerHTML = '<h2>Quick match</h2><p class="muted">' + AQ.QUESTIONS_PER_MATCH + ' questions, ' + AQ.TIME_LIMIT_MS / 1000 + ' seconds each, against a rival. Faster answers score more, and afterwards you can challenge a friend.</p>' +
@@ -132,7 +132,7 @@
   }
 
   function codeEntry() {
-    root.innerHTML = '<h2>Enter a challenge code</h2><p class="muted">Paste the code a friend sent you. You will play the same seven questions they played.</p>' +
+    root.innerHTML = '<h2>Enter a challenge code</h2><p class="muted">Paste the code a friend sent you. You will play the same questions they played.</p>' +
       '<textarea id="code" aria-label="Challenge code" placeholder="AQ1...."></textarea><p class="note" id="note"></p>' +
       '<button class="btn primary" id="go">Load challenge</button><button class="btn quiet" id="back">Back</button>';
     on('#back', function () { home(); });
@@ -146,7 +146,7 @@
   /* ---------- timed match ---------- */
   function startMatch(cfg) {
     clearTimers();
-    var qs = AQ.makeMatch(cfg.seed, cfg.listId, cfg.scope, AQ.QUESTIONS_PER_MATCH);
+    var qs = AQ.makeMatch(cfg.seed, cfg.listId, cfg.scope, AQ.matchLength(cfg.rival));
     var rivalRes = cfg.rival.results.slice(0, qs.length), live = cfg.rival.live || null;
     var m = { cfg: cfg, qs: qs, i: 0, mine: [], picks: [], my: 0, rv: 0 };
     var myName = me.name || 'You';
@@ -225,7 +225,7 @@
       var hosted = /^https?:$/.test(location.protocol) && window.top === window.self;
       var text = hosted ? location.origin + location.pathname + '#c=' + code : code;
       $('#sharebox').innerHTML = '<section class="card"><p>' + (hosted ? 'Send this link. ' : 'Send this code. Your friend taps <b>Enter a code</b> on the home screen. ') +
-        'They get the same seven questions and race your ' + fmt(m.my) + ' points.</p><textarea id="codeout" readonly aria-label="Challenge to send">' + esc(text) + '</textarea>' +
+        'They get the same ' + m.qs.length + ' questions and race your ' + fmt(m.my) + ' points.</p><textarea id="codeout" readonly aria-label="Challenge to send">' + esc(text) + '</textarea>' +
         '<button class="btn" id="copy">Copy</button><p class="note" id="copied"></p></section>';
       on('#copy', function () {
         var ta = $('#codeout'); ta.select();
@@ -344,17 +344,17 @@
   // practice: untimed, a miss comes back a few turns later and must then be found twice;
   // timed: each structure asked once, 10 seconds each, points for speed, and a challenge code for a friend.
   var TAP_SLACK = 14;   // a tap this many screen pixels outside the outline still counts (fingers are wide, small notches are small)
-  // mode 'match' (Quick match: seven, timed, rival, no pause) or 'practice'. cfg: { timer, endless } for practice;
+  // mode 'match' (Quick match: ten, timed, rival, no pause) or 'practice'. cfg: { timer, endless } for practice;
   // { seed, listId, rival: { name, results }, solo } for a match
   function tapRun(startLevel, mode, cfg) {
     clearTimers();
     cfg = cfg || {};
     var match = mode === 'match', timed = match || !!cfg.timer, endless = !match && !!cfg.endless, listId = cfg.listId || me.listId, seed = cfg.seed || AQ.newSeed(), rand = AQ.rng(seed), levels = [];
     if (match) {
-      // a quick match: seven structures drawn from every level, each on its own picture, same order for the same seed
+      // a quick match: ten structures (a friend code's own count) drawn from every level, each on its own picture, same order for the same seed
       var all = [];
       AQ.TAP_LEVELS.forEach(function (l) { AQ.tapSteps(l.id, listId).forEach(function (st) { st.targets.forEach(function (t) { all.push({ st: st, t: t }); }); }); });
-      var picked = AQ.shuffle(all, rand).slice(0, AQ.QUESTIONS_PER_MATCH);
+      var picked = AQ.shuffle(all, rand).slice(0, AQ.matchLength(cfg.rival));
       levels.push({ level: { name: 'Quick match' }, num: '', right: 0, asked: 0,
         steps: picked.map(function (it) { return { img: it.st.img, view: it.st.view, targets: it.st.targets, ask: [it.t] }; }) });
     } else {
@@ -536,7 +536,7 @@
   // 2026-12-15): each right letter earns its share of the points, each wrong letter takes a share away, so a name with
   // more wrong letters than letters goes below zero (floor -100). Speed bonus only for a finished name. Running out of
   // time or pressing Show me keeps the letters typed so far. In practice a name with any wrong letter comes back.
-  // mode 'match' (Quick match: seven, timed, rival, no pause) or 'practice' with cfg { timer, endless }.
+  // mode 'match' (Quick match: ten, timed, rival, no pause) or 'practice' with cfg { timer, endless }.
   // Time per name grows with its length (AQ.spellLimit). Match results are stored on the usual 10-second scale
   // (time used x 10 s / time allowed), so scores, the computer rival and challenge codes work as in other matches.
   function spellRun(scope, mode, cfg) {
@@ -544,7 +544,7 @@
     cfg = cfg || {};
     var match = mode === 'match', timed = match || !!cfg.timer, endless = !match && !!cfg.endless, listId = cfg.listId || me.listId;
     var seed = cfg.seed || AQ.newSeed(), rand = AQ.rng(seed), pool = AQ.buildPool(listId, scope);
-    var fixed = match ? AQ.makeMatch(seed, listId, 'all', AQ.QUESTIONS_PER_MATCH) : null;      // same seed, same seven
+    var fixed = match ? AQ.makeMatch(seed, listId, 'all', AQ.matchLength(cfg.rival)) : null;      // same seed, same questions
     var queue = match ? fixed.map(function (q) { return q.answer; }) : AQ.shuffle(Object.keys(pool).sort(), rand);
     var total = queue.length, need = {}, missed = {}, done = 0, asked = 0, firstTry = 0, points = 0, results = [];
     var rival = cfg.rival || null, rivalPts = 0, qi = 0;
@@ -752,7 +752,7 @@
       });
     });
   })();
-  /* ---------- live race: two phones, same seven questions, at the same time ---------- */
+  /* ---------- live race: two phones, same questions, at the same time ---------- */
   // One phone makes a room and gets a four-letter code; the friend joins with the code or a link.
   // The host picks the question type and starts; both phones count down together and play the usual
   // Quick match screens, with the friend's points coming in live. The server is race-server/ (Cloudflare).
@@ -760,7 +760,7 @@
   function raceLink(code) { return location.origin + location.pathname + '#r=' + code; }
   function raceMenu(code, note) {
     clearTimers();
-    root.innerHTML = '<h2>Race a friend</h2><p class="muted">Live, each on your own phone: the same ' + AQ.QUESTIONS_PER_MATCH + ' questions at the same time. Faster right answers score more.</p>' +
+    root.innerHTML = '<h2>Race a friend</h2><p class="muted">Live, each on your own phone: the same questions at the same time. Faster right answers score more.</p>' +
       '<div class="field"><label for="rname">Your name</label><input id="rname" maxlength="24" autocomplete="nickname" placeholder="Shown to your friend" value="' + esc(me.name) + '"></div>' +
       '<button class="btn primary" id="make">Make a room</button>' +
       '<div class="field"><label for="rcode">Or join with a code</label><input id="rcode" class="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="' + esc(code || '') + '"></div>' +
@@ -864,7 +864,7 @@
     };
   }
 
-  // after the seventh question: wait for the friend, then show who won. Recap html goes underneath.
+  // after the last question: wait for the friend, then show who won. Recap html goes underneath.
   function raceResults(race, myPts, recap) {
     clearTimers();
     var round = race.state ? race.state.round : -1;
