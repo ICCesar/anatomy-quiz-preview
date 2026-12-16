@@ -60,6 +60,8 @@
   var reviewHere = location.protocol === 'file:' || window.top !== window.self;
   // "Support development" link on the home screen. Leave empty to hide it.
   var SUPPORT_URL = 'https://ko-fi.com/iccesar';
+  // which copy this is: the public preview (quiz.iccesar.com) or the full private app. build_app.py sets it.
+  var PREVIEW = C.edition !== 'full';
   function home(note) {
     clearTimers();
     // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
@@ -73,7 +75,7 @@
       (pending.sameVersion ? '' : '<p class="small muted">This code was made with a different version of the question bank, so the questions may not match exactly.</p>') +
       '<button class="btn primary" id="accept">Accept challenge</button></section>' : '';
     root.innerHTML =
-      '<header class="hero"><div><p class="tag">Upper limb · Preview</p><h1>Anatomy Quiz</h1><p class="muted">Name the highlighted structure. Faster answers score more.</p></div>' +
+      '<header class="hero"><div><p class="tag">' + (PREVIEW ? 'Upper limb · Preview' : 'Full app') + '</p><h1>Anatomy Quiz</h1><p class="muted">Name the highlighted structure. Faster answers score more.</p></div>' +
       '<div class="specimen">' + frameHtml(heroQ) + '</div></header>' + ch +
       '<div class="field"><label for="name">Your name</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Shown on the scoreboard" value="' + esc(me.name) + '"></div>' +
       '<button class="btn primary" id="quick">Quick match</button>' +
@@ -81,11 +83,11 @@
       '<button class="btn stack" id="entercode">Enter a code<span class="sub">Play a friend\'s match</span></button></div>' +
       (C.lists.length > 1 ? '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' : '') +
       '<p class="note" id="note">' + esc(note || '') + '</p>' +
-      '<section class="support"><p class="small muted">This free preview covers the upper limb. The full app, with the whole skeleton and more, is in the works.</p>' +
+      (PREVIEW ? '<section class="support"><p class="small muted">This free preview covers the upper limb. The full app, with the whole skeleton and more, is in the works.</p>' +
       (SUPPORT_URL ? '<a class="btn support-btn" href="' + esc(SUPPORT_URL) + '" target="_blank" rel="noopener">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 7h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V7Zm13 1h1.5a2.5 2.5 0 0 1 0 5H17v-1.6h1.5a.9.9 0 0 0 0-1.8H17V8ZM6 20h11v1.5H6V20Z"/></svg>' +
-        'Support development on Ko-fi</a>' : '') + '</section>' +
-      '<p class="small muted">Preview ' + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
+        'Support development on Ko-fi</a>' : '') + '</section>' : '') +
+      '<p class="small muted">' + (PREVIEW ? 'Preview ' : 'Version ') + esc(C.version) + ' · ' + Object.keys(AQ.buildPool(me.listId, 'all')).length + ' structures in this list' + (reviewHere ? ' · <a href="review.html">Pin review</a>' : '') + '</p>';
     fitFrames();
     $('#name').addEventListener('change', function (e) { me.name = e.target.value.trim(); store.set('name', me.name); });
     if ($('#list')) $('#list').addEventListener('change', function (e) { me.listId = e.target.value; store.set('list', me.listId); home(); });
@@ -511,8 +513,10 @@
   /* ---------- spell it ---------- */
   // The marked structure is shown with one box per letter. Each letter is checked as it is typed: a right letter fills
   // its box, a wrong one is refused (the box flashes red) and the student stays on that letter until they get it.
-  // A name spelled with no wrong letter counts as right. With wrong letters on the way it counts as a miss: in practice
-  // it comes back, in a match it scores nothing (the same rule a friend's replay uses).
+  // A name spelled with no wrong letter counts as right. In a match every name is scored by letters (César's choice,
+  // 2026-12-15): each right letter earns its share of the points, each wrong letter takes a share away, so a name with
+  // more wrong letters than letters goes below zero (floor -100). Speed bonus only for a finished name. Running out of
+  // time or pressing Show me keeps the letters typed so far. In practice a name with any wrong letter comes back.
   // mode 'match' (Quick match: seven, timed, rival, no pause) or 'practice' with cfg { timer, endless }.
   // Time per name grows with its length (AQ.spellLimit). Match results are stored on the usual 10-second scale
   // (time used x 10 s / time allowed), so scores, the computer rival and challenge codes work as in other matches.
@@ -617,8 +621,11 @@
       $('#typed').disabled = true;
       if (match) {
         var ms = Math.min(limit, Math.round(performance.now() - t0)), scaled = Math.round(ms * AQ.TIME_LIMIT_MS / limit);
-        gain = AQ.score(clean, scaled);
-        results.push([clean ? 1 : 0, scaled]); points += gain; $('#pts').textContent = fmt(points);
+        if (!complete) scaled = AQ.TIME_LIMIT_MS;                        // no speed bonus without finishing the name
+        // each right letter earns its share of the points, each wrong letter takes one share away (can go below zero)
+        var credit = AQ.letterCredit(pos, errors, want.length);
+        gain = AQ.score(credit, scaled);
+        results.push([credit, scaled]); points += gain; $('#pts').textContent = fmt(points);
         if (clean) { done++; firstTry++; } else missed[q.answer] = (missed[q.answer] || 0) + 1;
         if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
       } else if (clean) {
@@ -633,8 +640,8 @@
       paintBoxes(null, true);
       var fb = $('#fb');
       if (clean) { fb.textContent = match ? '+' + gain : 'Correct'; fb.className = 'gain good'; }
-      else if (complete) { fb.textContent = errors + (errors === 1 ? ' wrong letter' : ' wrong letters') + (match ? ', no points' : ', it comes back'); fb.className = 'gain bad'; }
-      else { fb.textContent = (why === 'time' ? 'Out of time: ' : '') + word; fb.className = 'gain bad'; }
+      else if (complete) { fb.textContent = errors + (errors === 1 ? ' wrong letter' : ' wrong letters') + (match ? ': ' + (gain < 0 ? '' : '+') + gain : ', it comes back'); fb.className = 'gain bad'; }
+      else { fb.textContent = (why === 'time' ? 'Out of time: ' : '') + word + (match ? ' (' + (gain < 0 ? '' : '+') + gain + ')' : ''); fb.className = 'gain bad'; }
       if ($('#show')) $('#show').hidden = true;
       if (match || clean) later(next, clean ? 900 : 2600);
       else {

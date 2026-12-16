@@ -15,7 +15,7 @@
 
   AQ.QUESTIONS_PER_MATCH = 7;
   AQ.TIME_LIMIT_MS = 10000;
-  var BONES = ['clavicle', 'scapula', 'humerus', 'ulna', 'radius'];
+  var BONES = ['clavicle', 'scapula', 'humerus', 'ulna', 'radius', 'femur', 'patella', 'tibia', 'fibula'];
 
   var byId = {};
   C.structures.forEach(function (s) { byId[s.id] = s; });
@@ -81,7 +81,7 @@
 
   // topics offered on the practice screen, with how many structures each holds
   AQ.scopes = function (listId) {
-    var out = [{ id: 'all', name: 'Whole upper limb', count: Object.keys(AQ.buildPool(listId, 'all')).length }];
+    var out = [{ id: 'all', name: C.edition === 'full' ? 'Everything' : 'Whole upper limb', count: Object.keys(AQ.buildPool(listId, 'all')).length }];
     C.groups.forEach(function (g) {
       var n = Object.keys(AQ.buildPool(listId, g.id)).length;
       if (n >= 2) out.push({ id: g.id, name: g.name, count: n });
@@ -92,7 +92,7 @@
   /* ---------- one question ---------- */
   // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Parts of a bone and hand bones follow their own setting
   // (wrist bones are highlighted, metacarpals and finger bones get the bullseye at mid-bone). Whole bones in a group picture always get the bullseye.
-  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' || s.kind === 'hand' ? (s.mark || 'region') : 'pin'; }
+  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' || s.kind === 'hand' || s.kind === 'foot' ? (s.mark || 'region') : 'pin'; }
   function makeQuestion(id, pool, listId, rand) {
     var items = pool[id], mark = markFor(id), usable;
     var bare = items.filter(function (it) { return !it.pin; });                       // whole-bone picture, nothing marked
@@ -124,6 +124,7 @@
     if (!item.pin) prompt = 'Which bone is this?';
     else if (s.kind === 'bone') prompt = 'Which bone is ' + word + '?';
     else if (s.kind === 'hand') prompt = 'Which bone of the hand is ' + word + '?';
+    else if (s.kind === 'foot') prompt = 'Which bone of the foot is ' + word + '?';
     else prompt = 'Which part of the ' + group + ' is ' + word + '?';
     return { answer: id, img: item.img, pin: item.pin, mark: item.pin ? mark : null, options: options, prompt: prompt };
   }
@@ -137,10 +138,17 @@
   };
 
   /* ---------- scoring: 100 for a right answer plus up to 100 for speed ---------- */
+  // correct is 1 (right) or 0 (wrong) for the picking and tapping modes.
+  // Spell it passes a share instead: (right letters - wrong letters) / letters in the name, from -1 to 1.
+  // A positive share earns that share of the 100 and of the speed bonus; a negative share loses that share of 100.
   AQ.score = function (correct, ms) {
     if (!correct) return 0;
+    if (correct < 0) return Math.round(Math.max(-1, correct) * 100);
     var left = Math.max(0, 1 - ms / AQ.TIME_LIMIT_MS);
-    return 100 + Math.round(100 * left);
+    return Math.round(Math.min(1, correct) * (100 + Math.round(100 * left)));
+  };
+  AQ.letterCredit = function (right, wrong, letters) {
+    return Math.max(-1, Math.round(1000 * (right - wrong) / Math.max(1, letters)) / 1000);
   };
   AQ.total = function (results) {
     return results.reduce(function (sum, r) { return sum + AQ.score(r[0], r[1]); }, 0);
@@ -174,7 +182,7 @@
       var o = JSON.parse(b64decode(m[1]));
       if (!o.s || !Array.isArray(o.r)) return null;
       return { version: o.v, seed: o.s, listId: o.l, scope: o.c || 'all', name: String(o.n || 'A friend').slice(0, 24),
-               results: o.r.map(function (r) { return [r[0] ? 1 : 0, Math.max(0, +r[1] || 0)]; }),
+               results: o.r.map(function (r) { var c = +r[0] || 0; return [Math.max(-1, Math.min(1, c)), Math.max(0, +r[1] || 0)]; }),
                sameVersion: o.v === C.version, tap: typeof o.t === 'number' ? o.t : null };
     } catch (e) { return null; }
   };
