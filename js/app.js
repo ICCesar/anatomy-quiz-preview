@@ -31,8 +31,10 @@
       return out + 'Z';
     }).join('');
   }
+  var lastQ = null;                 // the question last drawn, for the tester report button
   function frameHtml(q) {
     var im = C.images[q.img];
+    if (q.answer) lastQ = q;
     var pin = '';
     if (q.pin && q.mark === 'region') {
       var d = pathD(q.pin.region);
@@ -62,6 +64,8 @@
   var SUPPORT_URL = 'https://ko-fi.com/iccesar';
   // which copy this is: the public preview (quiz.iccesar.com) or the full private app. build_app.py sets it.
   var PREVIEW = C.edition !== 'full';
+  // Live race server (race-server/ in this repo). Leave empty to hide "Race a friend".
+  var RACE_URL = 'https://anatomy-quiz-race.iccesar.workers.dev';
   function home(note) {
     clearTimers();
     // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
@@ -109,8 +113,10 @@
       '<button class="btn stack" id="mpick">Multiple choice<span class="sub">Name the highlighted structure from four choices</span></button>' +
       '<button class="btn stack" id="mtap">Tap to find<span class="sub">Tap the named bone or structure on the picture</span></button>' +
       '<button class="btn stack" id="mspell">Spell it<span class="sub">Type the name of the highlighted structure</span></button>' +
+      (RACE_URL && AQ.Race ? '<button class="btn stack race-btn" id="mrace">Race a friend<span class="sub">Live, each on your own phone, at the same time</span></button>' : '') +
       '<button class="btn quiet" id="back">Back</button>';
     on('#back', function () { home(); });
+    on('#mrace', function () { raceMenu(); });
     on('#mpick', function () {
       var seed = AQ.newSeed();
       startMatch({ seed: seed, listId: me.listId, scope: 'all', rival: { name: 'Computer rival', results: AQ.botResults(seed, AQ.QUESTIONS_PER_MATCH) } });
@@ -141,9 +147,14 @@
   function startMatch(cfg) {
     clearTimers();
     var qs = AQ.makeMatch(cfg.seed, cfg.listId, cfg.scope, AQ.QUESTIONS_PER_MATCH);
-    var rivalRes = cfg.rival.results.slice(0, qs.length);
+    var rivalRes = cfg.rival.results.slice(0, qs.length), live = cfg.rival.live || null;
     var m = { cfg: cfg, qs: qs, i: 0, mine: [], picks: [], my: 0, rv: 0 };
     var myName = me.name || 'You';
+    if (live) watchRival(live, function (pts, n, gone) {
+      m.rv = pts; var el = $('#rv'), st = $('#rvstate');
+      if (el) el.textContent = fmt(pts);
+      if (st) st.textContent = gone ? 'left' : n > m.i ? 'answered' : '';
+    });
 
     function show() {
       clearTimers();
@@ -163,7 +174,8 @@
         if (el >= AQ.TIME_LIMIT_MS) { answer(null); return; }
         raf = requestAnimationFrame(tick);
       })();
-      later(function () { if (!done) $('#rvstate').textContent = 'answered'; }, rr[1]);
+      if (live) { if (live.rivalCount() > m.i) $('#rvstate').textContent = 'answered'; }
+      else later(function () { if (!done) $('#rvstate').textContent = 'answered'; }, rr[1]);
       Array.prototype.forEach.call(root.querySelectorAll('.opt'), function (b) {
         b.addEventListener('click', function () { answer(q.options[+b.dataset.k].id, b); });
       });
@@ -171,8 +183,9 @@
       function answer(id, btn) {
         if (done) return; done = true; clearTimers();
         var ms = Math.min(AQ.TIME_LIMIT_MS, Math.round(performance.now() - t0));
-        var ok = id === q.answer ? 1 : 0, gain = AQ.score(ok, ms), rgain = AQ.score(rr[0], rr[1]);
+        var ok = id === q.answer ? 1 : 0, gain = AQ.score(ok, ms), rgain = live ? 0 : AQ.score(rr[0], rr[1]);
         m.mine.push([ok, ms]); m.picks.push(id); m.my += gain; m.rv += rgain;
+        if (live) live.answer(m.i, ok, ms);
         Array.prototype.forEach.call(root.querySelectorAll('.opt'), function (b) {
           b.disabled = true;
           if (q.options[+b.dataset.k].id === q.answer) b.classList.add('right');
@@ -180,7 +193,7 @@
         if (btn && !ok) btn.classList.add('wrong');
         $('#my').textContent = fmt(m.my); $('#rv').textContent = fmt(m.rv);
         $('#mystate').textContent = id === null ? 'out of time' : ok ? '+' + gain : 'missed';
-        $('#rvstate').textContent = rr[0] ? '+' + rgain : 'missed';
+        if (!live) $('#rvstate').textContent = rr[0] ? '+' + rgain : 'missed';
         later(function () { m.i++; if (m.i < qs.length) show(); else results(m); }, ok ? 1300 : 2200);
       }
     }
@@ -195,6 +208,7 @@
       var said = r[0] ? '' : m.picks[i] ? '<span class="muted small said">you chose ' + esc(AQ.label(m.picks[i], cfg.listId)) + '</span>' : '<span class="muted small said">no answer</span>';
       return '<li><span class="dot' + (r[0] ? ' ok' : '') + '"></span><span>' + esc(lab) + said + '</span><span class="pts">' + AQ.score(r[0], r[1]) + '</span></li>';
     }).join('');
+    if (cfg.rival.live) return raceResults(cfg.rival.live, m.my, '<section class="card"><ul class="recap">' + recap + '</ul></section>');
     root.innerHTML = '<h2>' + (tie ? 'Dead even' : win ? 'You win' : esc(cfg.rival.name) + ' wins') + '</h2>' +
       '<div class="final"><div class="side' + (win ? ' win' : '') + '"><p class="small muted">' + esc(me.name || 'You') + '</p><p class="pts">' + fmt(m.my) + '</p></div>' +
       '<div class="side rival' + (!win && !tie ? ' win' : '') + '"><p class="small muted">' + esc(cfg.rival.name) + '</p><p class="pts">' + fmt(m.rv) + '</p></div></div>' +
@@ -351,6 +365,8 @@
     }
     var total = 0; levels.forEach(function (L) { L.steps.forEach(function (st) { total += (st.ask || st.targets).length; }); });
     var rival = cfg.rival || null, rivalPts = 0;
+    var live = rival && rival.live || null;
+    if (live) watchRival(live, function (pts) { rivalPts = pts; var el = $('#rv'); if (el) el.textContent = fmt(pts); });
     var li = 0, si = 0, queue = [], need = {}, target = null, done = 0, points = 0, missed = {}, missedInfo = {}, results = [];
     var locked = true, t0 = 0, pausedAt = 0, pauseElapsed = 0;
     function startStep() {
@@ -361,7 +377,7 @@
         (match ? fmt(points) : endless ? done : done + ' / ' + total) + '</span></div>' +
         '<div class="round" id="count"></div><div class="who rival">' +
         (rival ? '<span class="name">' + esc(rival.name) + '</span><span class="pts" id="rv">' + fmt(rivalPts) + '</span>' : '') +
-        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + '<button class="btn quiet" id="finish">Finish</button></span></div></div>' +
+        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (live ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
         (timed ? '<div class="timer"><i id="bar"></i></div>' : '') + '<p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
         '<div class="frame tapframe" data-w="' + C.images[st.img].size[0] + '" data-h="' + C.images[st.img].size[1] + '"><img src="images/' + st.img + '.webp" alt="Rendered bone">' +
         '<svg class="hl" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><span class="tapdot" hidden></span></div>' +
@@ -424,7 +440,8 @@
         var ms = Math.min(AQ.TIME_LIMIT_MS, Math.round(performance.now() - t0)); gain = AQ.score(ok, ms);
         results.push([ok ? 1 : 0, ms]); points += gain; $('#pts').textContent = fmt(points); L.asked++;
         if (ok) { L.right++; done++; } else { missed[key] = 1; missedInfo[key] = { label: target.label, level: L.level.name }; }
-        if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
+        if (live) live.answer(results.length - 1, ok ? 1 : 0, ms);
+        else if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
       } else {
         if (!missed[key] && need[target.id] === 1) L.asked++;
         if (ok) {
@@ -467,6 +484,8 @@
       var played = levels.filter(function (L) { return L.asked; });
       var right = played.reduce(function (n, L) { return n + L.right; }, 0), asked = played.reduce(function (n, L) { return n + L.asked; }, 0);
       var keys = Object.keys(missed), head, boxes;
+      if (live) return raceResults(live, points, keys.length ? '<section class="card"><p class="muted small">Review these</p><ul class="recap">' + keys.map(function (k) {
+        return '<li><span class="dot"></span><span>' + esc(missedInfo[k].label) + '</span><span></span></li>'; }).join('') + '</ul></section>' : '');
       if (rival) {
         var win = points > rivalPts, tie = points === rivalPts;
         head = tie ? 'Dead even' : win ? 'You win' : esc(rival.name) + ' wins';
@@ -529,6 +548,8 @@
     var queue = match ? fixed.map(function (q) { return q.answer; }) : AQ.shuffle(Object.keys(pool).sort(), rand);
     var total = queue.length, need = {}, missed = {}, done = 0, asked = 0, firstTry = 0, points = 0, results = [];
     var rival = cfg.rival || null, rivalPts = 0, qi = 0;
+    var live = rival && rival.live || null;
+    if (live) watchRival(live, function (pts) { rivalPts = pts; var el = $('#rv'); if (el) el.textContent = fmt(pts); });
     var q = null, word = '', want = '', pos = 0, errors = 0, limit = 0, t0 = 0, locked = true, pausedAt = 0, pauseElapsed = 0;
     queue.forEach(function (id) { need[id] = 1; });
     function next() {
@@ -548,7 +569,7 @@
         (match ? fmt(points) : endless ? done : done + ' / ' + total) + '</span></div>' +
         '<div class="round">' + (match ? (results.length + 1) + ' / ' + total : '') + '</div><div class="who rival">' +
         (rival ? '<span class="name">' + esc(rival.name) + '</span><span class="pts" id="rv">' + fmt(rivalPts) + '</span>' : '') +
-        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + '<button class="btn quiet" id="finish">Finish</button></span></div></div>' +
+        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (live ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
         (timed ? '<div class="timer"><i id="bar"></i></div>' : '') + '<p class="prompt" id="ask">' + esc(ask) + '</p>' +
         '<div class="board"><div class="stage">' + frameHtml(q) + '<div class="pausecover" hidden><p>Paused</p><button class="btn primary" id="resume">Resume</button></div></div></div>' +
         '<div class="letters" id="boxes"></div>' +
@@ -627,7 +648,8 @@
         gain = AQ.score(credit, scaled);
         results.push([credit, scaled]); points += gain; $('#pts').textContent = fmt(points);
         if (clean) { done++; firstTry++; } else missed[q.answer] = (missed[q.answer] || 0) + 1;
-        if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
+        if (live) live.answer(results.length - 1, credit, scaled);
+        else if (rival) { var rr = rival.results[results.length - 1]; if (rr) rivalPts += AQ.score(rr[0], rr[1]); $('#rv').textContent = fmt(rivalPts); }
       } else if (clean) {
         need[q.answer]--;
         if (need[q.answer] > 0) queue.splice(Math.min(4, queue.length), 0, q.answer);       // missed before: once more to clear it
@@ -652,6 +674,8 @@
     function summary(complete) {
       clearTimers();
       var ids = Object.keys(missed).sort(function (a, b) { return missed[b] - missed[a]; }), head, boxes;
+      if (live) return raceResults(live, points, ids.length ? '<section class="card"><p class="muted small">Practise spelling these</p><ul class="recap">' + ids.map(function (id) {
+        return '<li><span class="dot"></span><span>' + esc(AQ.label(id, listId)) + '</span><span></span></li>'; }).join('') + '</ul></section>' : '');
       if (rival) {
         var win = points > rivalPts, tie = points === rivalPts;
         head = tie ? 'Dead even' : win ? 'You win' : esc(rival.name) + ' wins';
@@ -691,8 +715,187 @@
     next();
   }
 
+  /* ---------- tester reports (full app only) ---------- */
+  // A small "Report" button floats over every question screen. It sends the picture, the structure asked, the prompt,
+  // and the tester's note to the private server (deploy/functions/api/feedback.js), which knows who the tester is from
+  // the guest-list sign-in. Hidden in the public preview and when the app is opened from a file.
+  var REPORT_URL = 'api/feedback';
+  if (!PREVIEW && REPORT_URL && /^https?:$/.test(location.protocol)) (function () {
+    var fab = document.createElement('button');
+    fab.type = 'button'; fab.className = 'reportfab'; fab.hidden = true; fab.textContent = 'Report';
+    fab.setAttribute('aria-label', 'Report a problem with this question');
+    document.body.appendChild(fab);
+    new MutationObserver(function () { fab.hidden = !root.querySelector('.play'); }).observe(root, { childList: true });
+    var KINDS = [['highlight', 'Highlight or marker is off'], ['name', 'Wrong or odd name'], ['picture', 'Problem with the picture'], ['game', 'Game or scoring problem'], ['other', 'Something else']];
+    fab.addEventListener('click', function () {
+      var img = root.querySelector('.stage img'), file = img ? (img.getAttribute('src') || '').replace(/^images\//, '').replace(/\.webp$/, '') : '';
+      var promptEl = root.querySelector('.prompt'), nameEl = root.querySelector('.scorebar .name');
+      var ctx = { img: file, answer: lastQ && lastQ.img === file ? lastQ.answer : '', mark: lastQ && lastQ.img === file ? (lastQ.mark || '') : '',
+                  prompt: promptEl ? promptEl.textContent : '', mode: nameEl ? nameEl.textContent : '', version: C.version };
+      var box = document.createElement('div'); box.className = 'reportbox';
+      box.innerHTML = '<form class="card" role="dialog" aria-label="Report a problem"><h2>Report a problem</h2>' +
+        '<p class="small muted">' + esc(ctx.answer ? AQ.label(ctx.answer, me.listId) + ' · ' : '') + esc(ctx.img.replace(/_/g, ' ')) + '</p>' +
+        '<div class="kinds">' + KINDS.map(function (k, i) { return '<label><input type="radio" name="kind" value="' + k[0] + '"' + (i ? '' : ' checked') + '> ' + k[1] + '</label>'; }).join('') + '</div>' +
+        '<label class="small muted" for="rnote">What did you notice? (optional)</label><textarea id="rnote" maxlength="1000" rows="4"></textarea>' +
+        '<p class="small" id="rmsg"></p><div class="row"><button class="btn" type="button" id="rcancel">Cancel</button><button class="btn primary" type="submit" id="rsend">Send</button></div></form>';
+      document.body.appendChild(box);
+      var form = box.querySelector('form'), close = function () { box.remove(); };
+      box.querySelector('#rcancel').addEventListener('click', close);
+      box.addEventListener('click', function (e) { if (e.target === box) close(); });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        ctx.kind = form.querySelector('input[name=kind]:checked').value; ctx.note = form.querySelector('#rnote').value.trim();
+        var send = box.querySelector('#rsend'), msg = box.querySelector('#rmsg'); send.disabled = true; msg.textContent = 'Sending...';
+        fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ctx), credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); msg.textContent = 'Thanks, it’s sent.'; setTimeout(close, 900); })
+          .catch(function () { send.disabled = false; msg.textContent = 'It didn’t send. Check your connection and try again.'; });
+      });
+    });
+  })();
+  /* ---------- live race: two phones, same seven questions, at the same time ---------- */
+  // One phone makes a room and gets a four-letter code; the friend joins with the code or a link.
+  // The host picks the question type and starts; both phones count down together and play the usual
+  // Quick match screens, with the friend's points coming in live. The server is race-server/ (Cloudflare).
+  var KIND_NAMES = { pick: 'Multiple choice', tap: 'Tap to find', spell: 'Spell it' };
+  function raceLink(code) { return location.origin + location.pathname + '#r=' + code; }
+  function raceMenu(code, note) {
+    clearTimers();
+    root.innerHTML = '<h2>Race a friend</h2><p class="muted">Live, each on your own phone: the same ' + AQ.QUESTIONS_PER_MATCH + ' questions at the same time. Faster right answers score more.</p>' +
+      '<div class="field"><label for="rname">Your name</label><input id="rname" maxlength="24" autocomplete="nickname" placeholder="Shown to your friend" value="' + esc(me.name) + '"></div>' +
+      '<button class="btn primary" id="make">Make a room</button>' +
+      '<div class="field"><label for="rcode">Or join with a code</label><input id="rcode" class="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="' + esc(code || '') + '"></div>' +
+      '<button class="btn" id="join">Join</button><p class="note" id="note">' + esc(note || '') + '</p>' +
+      '<button class="btn quiet" id="back">Back</button>';
+    on('#back', matchMenu);
+    function named() {
+      var n = $('#rname').value.trim();
+      if (!n) { $('#note').textContent = 'Type a name first, so your friend knows who they are racing.'; $('#rname').focus(); return null; }
+      me.name = n; store.set('name', n); return n;
+    }
+    on('#make', function () {
+      var n = named(); if (!n) return;
+      $('#make').disabled = true; $('#note').textContent = 'Making a room...';
+      AQ.Race.create(RACE_URL).then(function (c) { raceLobby(new AQ.Race(RACE_URL, c, n)); },
+        function () { $('#make').disabled = false; $('#note').textContent = 'The race server could not be reached. Check your connection and try again.'; });
+    });
+    on('#join', function () {
+      var n = named(); if (!n) return;
+      var c = $('#rcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!AQ.Race.CODE.test(c)) { $('#note').textContent = 'A room code is four letters and numbers, like K7QM.'; return; }
+      raceLobby(new AQ.Race(RACE_URL, c, n));
+    });
+    if (code && me.name) $('#join').focus();
+  }
+
+  function raceLobby(race) {
+    clearTimers();
+    var launched = -1, setupSent = false;
+    function leave() { race.leave(); race.onState = null; matchMenu(); }
+    function paint() {
+      var s = race.state;
+      if (race.error) {
+        var why = { 'bad-code': 'There is no room with the code ' + race.code + '. Check the code with your friend.', full: 'That room already has two players.', started: 'That race has already started.' }[race.error] || 'Could not join that room.';
+        race.onState = null; return raceMenu(race.code, why);
+      }
+      if (!s) { root.innerHTML = '<h2>Race a friend</h2><p class="muted">Connecting to room ' + esc(race.code) + '...</p><button class="btn quiet" id="leave">Cancel</button>'; on('#leave', leave); return; }
+      if (s.phase === 'racing' && s.round !== launched) { launched = s.round; return countdown(race); }
+      if (s.phase !== 'lobby') return;
+      var host = race.isHost(), rival = race.rival(), full = s.players.length >= s.max;
+      if (host && !setupSent && s.listId !== me.listId) { setupSent = true; race.send({ t: 'setup', kind: s.kind, listId: me.listId }); }
+      root.innerHTML = '<h2>Race a friend</h2>' +
+        '<section class="card roomcard"><p class="small muted">Room code</p><p class="roomcode">' + esc(s.code) + '</p>' +
+        (full ? '' : '<p class="small">Your friend opens the quiz, taps <b>Quick match</b>, <b>Race a friend</b>, and types this code. Or send them the link:</p>' +
+          '<button class="btn" id="sharelink">' + (navigator.share ? 'Send the link' : 'Copy the link') + '</button><p class="note" id="copied"></p>') + '</section>' +
+        '<section class="card"><ul class="recap">' + s.players.map(function (p) {
+          return '<li><span class="dot ok"></span><span>' + esc(p.name) + (p.pid === race.pid ? ' <span class="muted small">(you)</span>' : '') + '</span><span class="small muted">' + (p.pid === s.host ? 'host' : '') + '</span></li>';
+        }).join('') + (full ? '' : '<li><span class="dot"></span><span class="muted">Waiting for your friend...</span><span></span></li>') + '</ul></section>' +
+        (host ? '<p class="small muted">Question type</p><div class="seg three" id="kind">' + ['pick', 'tap', 'spell'].map(function (k) {
+          return '<button data-v="' + k + '" aria-pressed="' + (s.kind === k) + '">' + KIND_NAMES[k] + '</button>'; }).join('') + '</div>' +
+          '<button class="btn primary" id="start"' + (rival && rival.on ? '' : ' disabled') + '>Start the race</button>'
+          : '<p class="muted">' + KIND_NAMES[s.kind] + '. Waiting for ' + esc((s.players.filter(function (p) { return p.pid === s.host; })[0] || {}).name || 'the host') + ' to start.</p>') +
+        (race.online ? '' : '<p class="note">Connection lost. Reconnecting...</p>') +
+        '<button class="btn quiet" id="leave">Leave the room</button>';
+      on('#leave', leave);
+      on('#start', function () { race.send({ t: 'start' }); });
+      Array.prototype.forEach.call(root.querySelectorAll('#kind button'), function (b) {
+        b.addEventListener('click', function () { race.send({ t: 'setup', kind: b.dataset.v, listId: me.listId }); });
+      });
+      on('#sharelink', function () {
+        var link = raceLink(s.code);
+        if (navigator.share) { navigator.share({ title: 'Anatomy Quiz race', text: 'Race me on the bones of the upper limb. Room ' + s.code + ':', url: link }).catch(function () { /* closed */ }); return; }
+        var done = function () { $('#copied').textContent = 'Link copied. Paste it into a text.'; };
+        try { navigator.clipboard.writeText(link).then(done, function () { $('#copied').textContent = link; }); } catch (e) { $('#copied').textContent = link; }
+      });
+    }
+    race.onState = paint; paint();
+  }
+
+  // both phones count down from the server's start time, then play the same seed
+  function countdown(race) {
+    clearTimers();
+    var s = race.state, me2 = race.me();
+    var listId = AQ.list(s.listId) ? s.listId : me.listId;
+    var rival = { name: (race.rival() || {}).name || 'Friend', results: [], live: race };
+    if (me2 && me2.answers.length) {
+      // this phone reloaded mid-race: it can't pick up the questions where it was, so the rest count as missed
+      race.mine = me2.answers.slice();
+      for (var i = race.mine.length; i < s.questions; i++) race.answer(i, 0, AQ.TIME_LIMIT_MS);
+      return raceResults(race, AQ.total(race.mine), '');
+    }
+    var end = s.receivedAt + s.startIn;
+    race.onState = function (st) { if (st.phase !== 'racing') raceLobby(race); };
+    (function step() {
+      var left = end - performance.now();
+      if (left <= 0) {
+        if (s.kind === 'tap') return tapRun(0, 'match', { seed: s.seed, listId: listId, rival: rival });
+        if (s.kind === 'spell') return spellRun('all', 'match', { seed: s.seed, listId: listId, rival: rival });
+        return startMatch({ seed: s.seed, listId: listId, scope: 'all', rival: rival });
+      }
+      root.innerHTML = '<section class="card between"><p class="muted small">' + esc(KIND_NAMES[s.kind]) + ' against ' + esc(rival.name) + '</p><p class="bigcount">' + Math.ceil(left / 1000) + '</p></section>';
+      later(step, Math.min(250, left));
+    })();
+  }
+
+  // live points for the friend while a race screen is up: update(pts, answered, gone)
+  function watchRival(race, update) {
+    race.onState = function () {
+      var r = race.rival();
+      update(race.rivalPts(), race.rivalCount(), !r || !r.on);
+    };
+  }
+
+  // after the seventh question: wait for the friend, then show who won. Recap html goes underneath.
+  function raceResults(race, myPts, recap) {
+    clearTimers();
+    var round = race.state ? race.state.round : -1;
+    function paint() {
+      var s = race.state;
+      if (s && s.phase === 'lobby') return raceLobby(race);
+      if (s && s.phase === 'racing' && s.round !== round) return raceLobby(race);
+      var r = race.rival(), rn = r ? r.name : 'Your friend', rp = race.rivalPts(), waiting = !race.rivalDone();
+      var gone = !r || !r.on, win = myPts > rp, tie = myPts === rp, head;
+      if (waiting) head = 'Waiting for ' + esc(rn);
+      else head = tie ? 'Dead even' : win ? 'You win' : esc(rn) + ' wins';
+      root.innerHTML = '<h2>' + head + '</h2>' +
+        (waiting ? '<p class="muted">' + esc(rn) + ' has answered ' + race.rivalCount() + ' of ' + s.questions + '.</p>' : gone && r && r.answers.length < s.questions ? '<p class="muted">' + esc(rn) + ' left the race.</p>' : '') +
+        '<div class="final"><div class="side' + (!waiting && win ? ' win' : '') + '"><p class="small muted">' + esc(me.name || 'You') + '</p><p class="pts">' + fmt(myPts) + '</p></div>' +
+        '<div class="side rival' + (!waiting && !win && !tie ? ' win' : '') + '"><p class="small muted">' + esc(rn) + '</p><p class="pts">' + fmt(rp) + '</p></div></div>' +
+        (race.isHost() ? '<button class="btn primary" id="again"' + (waiting ? ' disabled' : '') + '>Race again</button>'
+          : '<p class="small muted">' + (gone ? '' : waiting ? '' : 'The host can start a rematch.') + '</p>') +
+        '<button class="btn" id="leave">Leave the room</button>' + recap;
+      on('#again', function () { race.send({ t: 'again' }); });
+      on('#leave', function () { race.leave(); race.onState = null; matchMenu(); });
+    }
+    race.onState = paint; paint();
+  }
+
   /* ---------- start: a challenge link opens straight onto the challenge ---------- */
   var m = location.hash.match(/^#c=(.+)$/);
+  var rm = location.hash.match(/^#r=([A-Za-z0-9]{4})$/);
   if (m) { pending = AQ.decodeChallenge(m[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } }
-  home(m && !pending ? 'That challenge link could not be read.' : '');
+  if (rm && RACE_URL && AQ.Race) {
+    // a race link: straight to the join screen with the code filled in
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ }
+    raceMenu(rm[1].toUpperCase());
+  } else home(m && !pending ? 'That challenge link could not be read.' : '');
 })();
