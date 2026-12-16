@@ -801,7 +801,7 @@
       if (s.phase === 'racing' && s.round !== launched) { launched = s.round; return countdown(race); }
       if (s.phase !== 'lobby') return;
       var host = race.isHost(), rival = race.rival(), full = s.players.length >= s.max;
-      if (host && !setupSent && s.listId !== me.listId) { setupSent = true; race.send({ t: 'setup', kind: s.kind, listId: me.listId }); }
+      if (host && !setupSent && (s.listId !== me.listId || s.questions !== AQ.QUESTIONS_PER_MATCH)) { setupSent = true; race.send({ t: 'setup', kind: s.kind, listId: me.listId, n: AQ.QUESTIONS_PER_MATCH }); }
       root.innerHTML = '<h2>Race a friend</h2>' +
         '<section class="card roomcard"><p class="small muted">Room code</p><p class="roomcode">' + esc(s.code) + '</p>' +
         (full ? '' : '<p class="small">Your friend opens the quiz, taps <b>Quick match</b>, <b>Race a friend</b>, and types this code. Or send them the link:</p>' +
@@ -818,7 +818,7 @@
       on('#leave', leave);
       on('#start', function () { race.send({ t: 'start' }); });
       Array.prototype.forEach.call(root.querySelectorAll('#kind button'), function (b) {
-        b.addEventListener('click', function () { race.send({ t: 'setup', kind: b.dataset.v, listId: me.listId }); });
+        b.addEventListener('click', function () { race.send({ t: 'setup', kind: b.dataset.v, listId: me.listId, n: AQ.QUESTIONS_PER_MATCH }); });
       });
       on('#sharelink', function () {
         var link = raceLink(s.code);
