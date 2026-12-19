@@ -21,7 +21,7 @@
   };
   AQ.TIME_LIMIT_MS = 10000;
   var BONES = ['clavicle', 'scapula', 'humerus', 'ulna', 'radius', 'femur', 'patella', 'tibia', 'fibula',
-               'atlas', 'axis', 'cervical_vertebra', 'thoracic_vertebra', 'lumbar_vertebra'];      // single-bone pictures ask "Which bone is this?"
+               'atlas', 'axis', 'cervical_vertebra', 'thoracic_vertebra', 'lumbar_vertebra', 'hip_bone', 'sacrum'];      // single-bone pictures ask "Which bone is this?"
 
   var byId = {};
   C.structures.forEach(function (s) { byId[s.id] = s; });
@@ -98,7 +98,7 @@
   /* ---------- one question ---------- */
   // How a structure is shown: 'region' (highlighted area) or 'pin' (bullseye). Parts of a bone and hand bones follow their own setting
   // (wrist bones are highlighted, metacarpals and finger bones get the bullseye at mid-bone). Whole bones in a group picture always get the bullseye.
-  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' || s.kind === 'hand' || s.kind === 'foot' || s.kind === 'skull' ? (s.mark || 'region') : 'pin'; }
+  function markFor(id) { var s = byId[id]; return s.kind === 'landmark' || s.kind === 'hand' || s.kind === 'foot' || s.kind === 'skull' || s.kind === 'thorax' ? (s.mark || 'region') : 'pin'; }
   function makeQuestion(id, pool, listId, rand) {
     var items = pool[id], mark = markFor(id), usable;
     var bare = items.filter(function (it) { return !it.pin; });                       // whole-bone picture, nothing marked
@@ -135,8 +135,9 @@
     else if (s.kind === 'bone') prompt = 'Which bone is ' + word + '?';
     else if (s.kind === 'hand') prompt = 'Which bone of the hand is ' + word + '?';
     else if (s.kind === 'foot') prompt = 'Which bone of the foot is ' + word + '?';
+    else if (s.kind === 'thorax') prompt = 'Which part of the rib cage is ' + word + '?';
     else if (s.kind === 'skull') prompt = 'Which bone of the skull is ' + word + '?';
-    else prompt = 'Which part of the ' + group + ' is ' + word + '?';
+    else prompt = 'Which part of the ' + group.replace(/_/g, ' ') + ' is ' + word + '?';
     return { answer: id, img: item.img, pin: item.pin, mark: item.pin ? mark : null, options: options, prompt: prompt };
   }
   AQ.makeQuestion = makeQuestion;
@@ -220,6 +221,8 @@
     { id: 'tibia', name: 'Tibia', shots: [['tibia', 'anterior'], ['tibia', 'medial']] },
     { id: 'foot', name: 'Foot bones', shots: [['foot', 'superior'], ['foot', 'inferior']] },
     { id: 'spine', name: 'Spine and ribs', shots: ['vertebral_column_left_lateral', 'trunk_skeleton_anterior'], once: true },
+    { id: 'thorax', name: 'Rib cage', shots: ['bp_thoracic_cage_anterior', 'bp_sternum_anterior'] },
+    { id: 'pelvis', name: 'Pelvis', shots: ['bp_pelvis_anterior', 'bp_pelvis_posterior'], once: true },
     { id: 'skull', name: 'Skull bones', shots: ['skull_anterior', 'skull_right_lateral', 'skull_inferior'] }      // whole picture names: the skull has no side
   ];
   function tapTargets(name, level, listId) {
