@@ -191,3 +191,8 @@ body { display: flex; flex-direction: column; }
 /* Leave match: quiet, under the question; armed state after the first tap */
 .play .leave { align-self: center; width: auto; min-height: 40px; margin-top: 4px; font-size: .9rem; }
 .play .leave.armed { color: var(--bad); border-color: var(--bad); }
+
+/* Preview note under the title: tinted accent box so the 'more is coming' message is seen first */
+.previewnote { padding: 12px 14px; border: 1.5px solid var(--accent); border-left-width: 5px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.previewnote .pn-head { font-family: var(--display); font-weight: 700; font-size: 1.25rem; text-transform: uppercase; letter-spacing: .03em; color: var(--accent); line-height: 1.1; margin-bottom: 4px; }
+.previewnote p:last-child { font-size: .98rem; }

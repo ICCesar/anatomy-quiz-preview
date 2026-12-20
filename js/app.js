@@ -98,14 +98,15 @@
       '<button class="btn primary" id="accept">Accept challenge</button></section>' : '';
     root.innerHTML =
       '<header class="hero"><div><p class="tag">' + (PREVIEW ? 'Upper limb · Preview' : 'Full app') + '</p><h1>Anatomy Quiz</h1><p class="muted">Name the highlighted structure. Faster answers score more.</p></div>' +
-      '<div class="specimen">' + frameHtml(heroQ) + '</div></header>' + ch +
+      '<div class="specimen">' + frameHtml(heroQ) + '</div></header>' +
+      (PREVIEW ? '<section class="previewnote"><p class="pn-head">Free preview: upper limb</p><p>The full app, with the whole skeleton and more, is in the works.</p></section>' : '') + ch +
       '<div class="field"><label for="name">Your name</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Shown on the scoreboard" value="' + esc(me.name) + '"></div>' +
       '<button class="btn primary" id="quick">Quick match</button>' +
       '<div class="row"><button class="btn stack" id="practice">Practice<span class="sub">Pick, tap, or spell</span></button>' +
       '<button class="btn stack" id="entercode">Enter a code<span class="sub">Play a friend\'s match</span></button></div>' +
       (C.lists.length > 1 ? '<div class="field"><label for="list">Course list</label><select id="list">' + lists + '</select></div>' : '') +
       '<p class="note" id="note">' + esc(note || '') + '</p>' +
-      (PREVIEW ? '<section class="support"><p class="small muted">This free preview covers the upper limb. The full app, with the whole skeleton and more, is in the works.</p>' +
+      (PREVIEW ? '<section class="support"><p class="small muted">Like it? Help build the full app.</p>' +
       (SUPPORT_URL ? '<a class="btn support-btn" href="' + esc(SUPPORT_URL) + '" target="_blank" rel="noopener">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 7h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V7Zm13 1h1.5a2.5 2.5 0 0 1 0 5H17v-1.6h1.5a.9.9 0 0 0 0-1.8H17V8ZM6 20h11v1.5H6V20Z"/></svg>' +
         'Support development on Ko-fi</a>' : '') + '</section>' : '') +
