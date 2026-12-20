@@ -21,6 +21,24 @@
   var pending = null;          // a friend's challenge waiting to be played
   var timers = [];
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  // Way out of a match (no pause in matches): a quiet button under the question; the first tap arms it, a second
+  // tap within 3 s ends the match and goes home. A live race is left, so the rival sees "left".
+  function addLeave(live) {
+    var sec = root.querySelector('section.play'); if (!sec) return;
+    var b = document.createElement('button'), armed = 0;
+    b.type = 'button'; b.className = 'btn quiet leave'; b.textContent = 'Leave match';
+    b.addEventListener('click', function () {
+      if (!armed) {
+        b.textContent = 'Tap again to leave. This match won\u2019t count.'; b.classList.add('armed');
+        armed = setTimeout(function () { armed = 0; b.textContent = 'Leave match'; b.classList.remove('armed'); }, 3000);
+        return;
+      }
+      clearTimeout(armed); clearTimers();
+      if (live) live.leave();
+      home();
+    });
+    sec.appendChild(b);
+  }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; if (raf) cancelAnimationFrame(raf); raf = 0; }
   var raf = 0;
 
@@ -166,7 +184,7 @@
         '<div class="timer"><i id="bar"></i></div><p class="prompt">' + esc(q.prompt) + '</p>' +
         '<div class="board' + (isTall(q) ? ' tall' : '') + '"><div class="stage">' + frameHtml(q) + '</div><div class="options">' +
         q.options.map(function (o, k) { return '<button class="opt" data-k="' + k + '">' + esc(o.label) + '</button>'; }).join('') + '</div></div></section>';
-      fitFrames();
+      fitFrames(); addLeave(live);
       var t0 = performance.now(), done = false, bar = $('#bar');
       (function tick() {
         var el = performance.now() - t0, left = Math.max(0, 1 - el / AQ.TIME_LIMIT_MS);
@@ -377,13 +395,13 @@
         (match ? fmt(points) : endless ? done : done + ' / ' + total) + '</span></div>' +
         '<div class="round" id="count"></div><div class="who rival">' +
         (rival ? '<span class="name">' + esc(rival.name) + '</span><span class="pts" id="rv">' + fmt(rivalPts) + '</span>' : '') +
-        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (live ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
+        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (match ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
         (timed ? '<div class="timer"><i id="bar"></i></div>' : '') + '<p class="prompt" id="ask"></p><div class="board tapboard"><div class="stage">' +
         '<div class="frame tapframe" data-w="' + C.images[st.img].size[0] + '" data-h="' + C.images[st.img].size[1] + '"><img src="images/' + st.img + '.webp" alt="Rendered bone">' +
         '<svg class="hl" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><span class="tapdot" hidden></span></div>' +
         '<div class="pausecover" hidden><p>Paused</p><button class="btn primary" id="resume">Resume</button></div></div></div>' +
         '<div class="under"><span class="gain" id="fb"></span>' + (match ? '<span class="muted small">' + esc(st.view.charAt(0).toUpperCase() + st.view.slice(1)) + ' view</span>' : '<button class="btn quiet" id="show">Show me</button>') + '</div></section>';
-      fitFrames();
+      fitFrames(); if (match) addLeave(live);
       on('#finish', function () { summary(false); });
       on('#pause', pause); on('#resume', resume);
       on('#show', function () { if (!locked) result(false, 'Here it is'); });
@@ -569,13 +587,13 @@
         (match ? fmt(points) : endless ? done : done + ' / ' + total) + '</span></div>' +
         '<div class="round">' + (match ? (results.length + 1) + ' / ' + total : '') + '</div><div class="who rival">' +
         (rival ? '<span class="name">' + esc(rival.name) + '</span><span class="pts" id="rv">' + fmt(rivalPts) + '</span>' : '') +
-        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (live ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
+        '<span class="tapctl">' + (match ? '' : '<button class="btn quiet" id="pause">Pause</button>') + (match ? '' : '<button class="btn quiet" id="finish">Finish</button>') + '</span></div></div>' +
         (timed ? '<div class="timer"><i id="bar"></i></div>' : '') + '<p class="prompt" id="ask">' + esc(ask) + '</p>' +
         '<div class="board"><div class="stage">' + frameHtml(q) + '<div class="pausecover" hidden><p>Paused</p><button class="btn primary" id="resume">Resume</button></div></div></div>' +
         '<div class="letters" id="boxes"></div>' +
         '<input id="typed" class="typed" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Type the name, one letter at a time" placeholder="Type the letters here">' +
         '<div class="under"><span class="gain" id="fb"></span>' + (match ? '' : '<button class="btn quiet" id="show" type="button">Show me</button>') + '</div></section>';
-      fitFrames(); paintBoxes();
+      fitFrames(); paintBoxes(); if (match) addLeave(live);
       var inp = $('#typed');
       inp.addEventListener('input', function () { take(inp.value); inp.value = ''; });
       $('#boxes').addEventListener('click', function () { inp.focus(); });

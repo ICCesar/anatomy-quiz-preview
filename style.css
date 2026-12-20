@@ -187,3 +187,7 @@ body { display: flex; flex-direction: column; }
 .roomcode { font-family: 'Barlow Condensed', sans-serif; font-size: 3.2rem; font-weight: 700; letter-spacing: .18em; color: var(--accent); margin: 2px 0 8px; }
 .codein { text-transform: uppercase; letter-spacing: .25em; font-size: 1.4rem; text-align: center; }
 .bigcount { font-family: 'Barlow Condensed', sans-serif; font-size: 5rem; font-weight: 700; color: var(--accent); margin: 8px 0; }
+
+/* Leave match: quiet, under the question; armed state after the first tap */
+.play .leave { align-self: center; width: auto; min-height: 40px; margin-top: 4px; font-size: .9rem; }
+.play .leave.armed { color: var(--bad); border-color: var(--bad); }
