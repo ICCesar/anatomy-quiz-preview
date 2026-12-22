@@ -86,10 +86,10 @@
   var RACE_URL = 'https://anatomy-quiz-race.iccesar.workers.dev';
   function home(note) {
     clearTimers();
-    // the home page always shows the bullseye on a humerus, whatever the game uses for that structure
+    // the home page shows a highlighted part of the humerus, the way the game marks things
     var heroImg = C.images.left_humerus_anterior ? 'left_humerus_anterior' : Object.keys(C.images)[0];
-    var heroPin = C.images[heroImg].pins.filter(function (p) { return !p.nopin && p.facing >= 0.5; })[0] || null;
-    var heroQ = { img: heroImg, pin: heroPin, mark: 'pin' };
+    var heroPin = C.images[heroImg].pins.filter(function (p) { return p.region && p.facing >= 0.5; })[0] || null;
+    var heroQ = { img: heroImg, pin: heroPin, mark: 'region' };
     var lists = C.lists.map(function (l) {
       return '<option value="' + esc(l.id) + '"' + (l.id === me.listId ? ' selected' : '') + '>' + esc(l.school + ' · ' + l.course + ' · ' + l.name) + '</option>';
     }).join('');
