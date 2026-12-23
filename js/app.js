@@ -63,9 +63,12 @@
     return '<div class="frame" data-w="' + im.size[0] + '" data-h="' + im.size[1] + '"><img src="images/' + q.img + '.webp" alt="Rendered bone">' + pin + '</div>';
   }
   // size the image to fill its box without changing its shape, so pin positions stay true
+  // again whenever the space changes: a button or a line of text appearing below makes the box shorter after the first fit
+  var boxes = window.ResizeObserver ? new ResizeObserver(function () { fitFrames(); }) : null;
   function fitFrames() {
     Array.prototype.forEach.call(root.querySelectorAll('.frame'), function (f) {
-      var box = f.parentElement, cs = getComputedStyle(box);
+      var box = f.parentElement; if (boxes && !box.dataset.watched) { box.dataset.watched = 1; boxes.observe(box); }
+      var cs = getComputedStyle(box);
       var bw = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       var bh = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       var w = +f.dataset.w, h = +f.dataset.h, k = Math.min(bw / w, bh / h);
@@ -86,10 +89,10 @@
   var RACE_URL = 'https://anatomy-quiz-race.iccesar.workers.dev';
   function home(note) {
     clearTimers();
-    // the home page shows a highlighted part of the humerus, the way the game marks things
+    // the logo: a humerus with the bullseye on it (the game itself uses highlights)
     var heroImg = C.images.left_humerus_anterior ? 'left_humerus_anterior' : Object.keys(C.images)[0];
-    var heroPin = C.images[heroImg].pins.filter(function (p) { return p.region && p.facing >= 0.5; })[0] || null;
-    var heroQ = { img: heroImg, pin: heroPin, mark: 'region' };
+    var heroPin = C.images[heroImg].pins.filter(function (p) { return !p.nopin && p.facing >= 0.5; })[0] || null;
+    var heroQ = { img: heroImg, pin: heroPin, mark: 'pin' };
     var lists = C.lists.map(function (l) {
       return '<option value="' + esc(l.id) + '"' + (l.id === me.listId ? ' selected' : '') + '>' + esc(l.school + ' · ' + l.course + ' · ' + l.name) + '</option>';
     }).join('');
